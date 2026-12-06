@@ -195,7 +195,7 @@
    ```bash
    # 克隆项目
    git clone <repository-url>
-   cd ride-hailing-analytics-system
+   cd ride-nl2sql-python
    
    # 创建虚拟环境
    python -m venv venv
@@ -366,7 +366,7 @@ curl -X POST "http://127.0.0.1:8001/api/query/" \
 ## 项目结构
 
 ```
-ride-hailing-analytics-system/
+ride-nl2sql-python/
 ├── app/                          # 应用代码
 │   ├── api/                     # API路由层
 │   │   ├── auth.py              # 认证API（注册/登录/API密钥）

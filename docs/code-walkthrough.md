@@ -1,4 +1,4 @@
-# ride-hailing-analytics-system · 代码级逐函数详解（能凭自己写出来版）
+# ride-nl2sql-python · 代码级逐函数详解（能凭自己写出来版）
 
 > 配套视频：`docs/architecture-explainer.html`（每步讲解同步显示真实源码）。
 > 本文是**逐函数完整版**：每个函数都贴真实源码 + 行内讲解，配合视频一起看，建立「数据流 ↔ 具体函数」的对应关系。
@@ -513,7 +513,7 @@ def verify_token(token: str) -> Optional[dict]:
 
 ## 6. 与 legal-doc-rag 的对照（你已经熟的那个）
 
-| 维度 | legal-doc-rag | ride-hailing-analytics-system |
+| 维度 | legal-doc-rag | ride-nl2sql-python |
 |------|---------------|-------------------------------|
 | 核心范式 | RAG（检索增强生成） | NL2SQL（自然语言转 SQL） |
 | 数据底座 | Chroma 向量库（按租户物理隔离） | SQLite（单库，schema.sql 建表） |
