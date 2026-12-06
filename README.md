@@ -166,6 +166,9 @@
 - **数据导出**：支持CSV和JSON格式导出
 - **性能优化**：查询缓存、异步任务、内存LRU淘汰
 - **查询安全护栏**：sqlglot AST 白名单（单语句 / 仅 SELECT / 表白名单 / 危险函数拒绝）+ 只读连接 + 强制 LIMIT + 查询超时
+- **写入能力（默认关闭）**：显式开启后仅支持 INSERT / UPDATE / DELETE，DDL 在 AST 闸门与数据库账号两层都被拒绝；接口需 `confirm=true`，影响行数超限整笔回滚，每次尝试写审计日志（`data/audit/sql_writes.jsonl`）
+- **写入回滚**：UPDATE / DELETE 执行前把受影响旧行落盘（`data/audit/snapshots/<audit_id>.json`），可调用 `POST /api/query/write/rollback` 按 `audit_id` 恢复；多表写入、无主键表直接拒绝，INSERT 暂不支持回滚
+- **数据备份**：`scripts/backup_mysql.sh` 以单事务导出整库并保留最近 7 天，例如 `MYSQL_SOCKET=/path/mysql.sock scripts/backup_mysql.sh`；定时任务可加 `0 2 * * * /path/to/scripts/backup_mysql.sh`
 - **安全防护**：JWT认证、SQL注入防护、速率限制、输入验证
 
 ## 数据模型
@@ -209,8 +212,8 @@
    
    # 编辑 .env 文件，填入必要配置
    # - LLM_API_KEY: DeepSeek API密钥
-   # - DB_HOST: 数据库地址（默认127.0.0.1）
-   # - DB_NAME: 数据库名（默认ride_hailing）
+   # - DB_HOST: 数据中台地址（默认127.0.0.1）
+   # - DB_NAME: 数据中台库名（默认ride_platform）
    ```
 
 3. **初始化数据库**
@@ -508,11 +511,16 @@ pytest --cov=app --cov-report=html
 
 | 变量名 | 说明 | 默认值 |
 |--------|------|--------|
-| DB_HOST | 数据库地址 | 127.0.0.1 |
-| DB_PORT | 数据库端口 | 3306 |
-| DB_NAME | 数据库名 | ride_hailing |
-| DB_USER | 数据库用户 | root |
-| DB_PASSWORD | 数据库密码 | |
+| DB_DRIVER | 数据源类型 | mysql |
+| DB_HOST | 数据中台地址 | 127.0.0.1 |
+| DB_PORT | 数据中台端口 | 3306 |
+| DB_NAME | 数据中台库名 | ride_platform |
+| DB_USER | 数据中台只读账号 | nl2sql_ro |
+| DB_PASSWORD | 数据中台只读密码 | nl2sql_ro123 |
+| DB_WRITE_USER | 数据中台写入账号（仅 DML） | nl2sql_rw |
+| DB_WRITE_PASSWORD | 数据中台写入密码 | nl2sql_rw123 |
+| SQL_WRITE_ENABLED | 是否允许写入 SQL | false |
+| SQL_WRITE_MAX_AFFECTED_ROWS | 单次写入影响行数上限 | 1000 |
 | LLM_API_KEY | LLM API密钥 | |
 | LLM_BASE_URL | LLM API地址 | https://api.deepseek.com/v1 |
 | LLM_MODEL | LLM模型名 | deepseek-chat |

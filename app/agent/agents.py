@@ -8,14 +8,114 @@
 """
 
 from typing import Optional, Dict, Any, List
+import json
+import os
 from loguru import logger
 from openai import OpenAI
 
+from app import llm_usage
 from app.agent.base import BaseAgent, AgentRole, Message, MessageType, SharedMemory
 from app.config import settings
 from app.nlsql.schema_parser import describe_tables
 from app.nlsql.sql_generator import generate_sql
 from app.nlsql.sql_executor import run_sql
+from app.security.validators import validate_question
+
+
+# ========== AnalysisAgent LLM 辅助（P0：深度分析 + 洞察生成） ==========
+
+DEEP_ANALYSIS_SYSTEM = """
+你是出行平台的数据分析专家。根据输入的统计数据和数据样本做深入解读。
+只输出 JSON 对象，包含三个字段：
+- correlation: 字段之间的关系解读（字符串；没有依据时写"数据不足以判断相关性"）
+- trend: 数据反映的趋势（字符串）
+- anomalies: 异常点列表（数组，没有则为空数组）
+要求：只能基于输入中的数字和事实，禁止编造数字。
+""".strip()
+
+INSIGHTS_SYSTEM = """
+你是出行平台的业务分析专家。根据用户问题和统计分析结果，生成业务洞察。
+只输出 JSON 对象：{"insights": [{"type": "...", "content": "...", "importance": "high|medium|low"}]}
+要求：
+1. 最多 5 条，按业务价值排序
+2. content 中只能使用输入里出现的数字，禁止编造或估算新数字
+3. type 可取 data_summary / statistical / anomaly / business
+""".strip()
+
+RECOMMENDATIONS_SYSTEM = """
+你是出行平台的运营专家。根据用户问题、报告重点和分析洞察，给出可执行的运营建议。
+只输出 JSON 对象：{"recommendations": [{"category": "...", "action": "...", "priority": "high|medium|low", "basis": "..."}]}
+要求：
+1. 每条建议必须针对一条具体洞察，basis 里引用该洞察的内容
+2. action 要具体可执行，禁止"加强管理""持续优化"这类空话
+3. action 中的数字只能来自输入，禁止编造
+4. 输出 3~5 条；洞察不足时，可基于统计数据补充建议
+""".strip()
+
+SUMMARY_SYSTEM = """
+你是出行平台的数据报告撰写人。根据用户问题、数据规模和分析洞察写一段摘要。
+要求：
+1. 3~5 句话，直接回答用户问题，给出结论
+2. 必须包含输入中的关键数字，禁止编造新数字
+3. 不要写"分析了N条数据"这类过程描述，只写结论
+4. 只输出 JSON 对象：{"summary": "..."}
+""".strip()
+
+
+def _parse_json_text(text: str) -> Any:
+    """从模型输出中解析 JSON：容忍 ```json 包裹和前后多余文字。"""
+    cleaned = (text or "").strip()
+    if cleaned.startswith("```"):
+        cleaned = cleaned.split("\n", 1)[-1] if "\n" in cleaned else cleaned[3:]
+        if cleaned.endswith("```"):
+            cleaned = cleaned.rsplit("```", 1)[0]
+    start = cleaned.find("{")
+    end = cleaned.rfind("}")
+    if start == -1 or end <= start:
+        raise ValueError(f"输出中未找到 JSON 对象: {cleaned[:80]}")
+    return json.loads(cleaned[start : end + 1])
+
+
+def _agent_llm_json(system_prompt: str, user_prompt: str, *, switch: str = "ANALYSIS_USE_LLM") -> Any:
+    """调用 LLM 并返回解析后的 JSON；任何失败都抛异常，由调用方降级。
+
+    switch：各 Agent 独立的 LLM 开关环境变量，置 0 时走规则兜底。
+    """
+    if not settings.llm_api_key or os.getenv(switch, "1") == "0":
+        raise RuntimeError(f"LLM 未启用（无 Key 或 {switch}=0）")
+
+    client = OpenAI(api_key=settings.llm_api_key, base_url=settings.llm_base_url)
+    kwargs: Dict[str, Any] = {}
+    if settings.llm_json_mode:
+        kwargs["response_format"] = {"type": "json_object"}
+    try:
+        response = client.chat.completions.create(
+            model=settings.llm_model,
+            messages=[
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": user_prompt},
+            ],
+            temperature=settings.llm_temperature,
+            max_tokens=800,
+            timeout=15,
+            **kwargs,
+        )
+    except Exception:
+        if not kwargs:
+            raise
+        # 平台不支持 response_format 时，去掉该参数重试一次
+        response = client.chat.completions.create(
+            model=settings.llm_model,
+            messages=[
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": user_prompt},
+            ],
+            temperature=settings.llm_temperature,
+            max_tokens=800,
+            timeout=15,
+        )
+    llm_usage.record(getattr(response, "usage", None))
+    return _parse_json_text(response.choices[0].message.content or "")
 
 
 class SQLAgent(BaseAgent):
@@ -43,28 +143,47 @@ class SQLAgent(BaseAgent):
         self.log(f"开始处理SQL任务: {question[:50]}...")
         
         try:
+            self.begin_step("validate_question")
+            is_valid, error_msg = validate_question(question)
+            # 安全问题被拒绝是预期结果，标记 blocked 而不是 error，避免节点误报告警。
+            self.end_step("validate_question", "ok" if is_valid else "blocked", "" if is_valid else error_msg)
+            if not is_valid:
+                return self._create_error_response(message, error_msg)
+
             # 1. 自主决策：分析问题，确定查询策略
+            self.begin_step("analyze_strategy")
             strategy = self._analyze_query_strategy(question)
+            self.end_step("analyze_strategy")
             self.log(f"查询策略: {strategy['approach']}")
             
             # 2. 生成SQL
+            self.begin_step("generate_sql")
             sql, explanation = generate_sql(question)
+            self.end_step("generate_sql", "ok" if sql else "error", "" if sql else "无法生成SQL")
             
             if not sql:
                 return self._create_error_response(message, "无法生成SQL")
             
             # 3. 自主决策：是否需要优化
-            if self._should_optimize(sql):
+            optimized = self._should_optimize(sql) or bool(strategy.get("needs_optimization"))
+            if optimized:
+                self.begin_step("optimize_sql")
                 sql = self._optimize_sql(sql)
+                self.end_step("optimize_sql")
                 self.log("SQL已优化")
             
             # 4. 执行SQL
-            rows, columns = run_sql(sql)
+            self.begin_step("execute_sql")
+            rows, columns = run_sql(sql, strict=True)
+            self.end_step("execute_sql")
             
             # 5. 自主决策：是否需要采样
-            if len(rows) > 100:
-                original_count = len(rows)
+            original_count = len(rows)
+            sampled = original_count > 100
+            if sampled:
+                self.begin_step("sample")
                 rows = rows[:100]
+                self.end_step("sample")
                 self.log(f"结果采样: {original_count} -> {len(rows)} 条")
             
             result = {
@@ -73,8 +192,10 @@ class SQLAgent(BaseAgent):
                 "data": rows,
                 "columns": columns,
                 "row_count": len(rows),
+                "original_row_count": original_count,
+                "sampled": sampled,
                 "strategy": strategy,
-                "optimized": strategy.get("needs_optimization", False)
+                "optimized": optimized
             }
             
             self.shared_memory.set("sql_result", result)
@@ -88,6 +209,7 @@ class SQLAgent(BaseAgent):
             )
             
         except Exception as e:
+            self.fail_open_steps(str(e))
             self.log(f"SQL处理失败: {e}", "error")
             return self._create_error_response(message, str(e))
     
@@ -118,7 +240,7 @@ class SQLAgent(BaseAgent):
     def _should_optimize(self, sql: str) -> bool:
         """自主决策是否需要优化"""
         # 简单规则：如果SQL很长或包含子查询，可能需要优化
-        return len(sql) > 200 or "SELECT" in sql.upper().split("FROM")[0].count("SELECT") > 1
+        return len(sql) > 200 or sql.upper().count("SELECT") > 1
     
     def _optimize_sql(self, sql: str) -> str:
         """优化SQL"""
@@ -160,27 +282,37 @@ class AnalysisAgent(BaseAgent):
         context = message.content.get("context", {})
         
         # 获取SQL结果
+        self.begin_step("load_data")
         sql_result = self.shared_memory.get("sql_result", {})
         data = sql_result.get("data", [])
         question = context.get("current_plan", {}).get("question", "")
+        self.end_step("load_data")
         
         self.log(f"开始分析数据: {len(data)} 条记录")
         
         try:
             # 1. 自主决策：选择分析方法
+            self.begin_step("select_method")
             analysis_method = self._select_analysis_method(question, data)
+            self.end_step("select_method")
             self.log(f"分析方法: {analysis_method}")
             
             # 2. 执行分析
+            self.begin_step("perform_analysis")
             analysis = await self._perform_analysis(data, question, analysis_method)
+            self.end_step("perform_analysis")
             
             # 3. 自主决策：是否需要深入分析
             if self._needs_deep_analysis(analysis):
+                self.begin_step("deep_analysis")
                 deep_insights = await self._deep_analysis(data, analysis)
                 analysis["deep_insights"] = deep_insights
+                self.end_step("deep_analysis")
             
             # 4. 生成业务洞察
+            self.begin_step("insights")
             insights = self._generate_insights(analysis, question)
+            self.end_step("insights")
             
             result = {
                 "analysis": analysis.get("summary", ""),
@@ -201,6 +333,7 @@ class AnalysisAgent(BaseAgent):
             )
             
         except Exception as e:
+            self.fail_open_steps(str(e))
             self.log(f"分析失败: {e}", "error")
             return Message(
                 sender=self.name,
@@ -267,17 +400,77 @@ class AnalysisAgent(BaseAgent):
         return data_points > 50
     
     async def _deep_analysis(self, data: List[Dict], basic_analysis: Dict) -> Dict:
-        """深入分析"""
-        return {
+        """深入分析：优先 LLM 解读，失败时回退原占位实现。"""
+        fallback = {
             "correlation": "需要更多数据进行相关性分析",
             "trend": "数据呈现一定趋势",
-            "anomalies": []
+            "anomalies": [],
+            "source": "rule",
         }
-    
+        try:
+            payload = _agent_llm_json(
+                DEEP_ANALYSIS_SYSTEM,
+                json.dumps(
+                    {"statistics": basic_analysis, "sample": data[:10]},
+                    ensure_ascii=False,
+                    default=str,
+                ),
+            )
+            result = {
+                "correlation": str(payload.get("correlation") or ""),
+                "trend": str(payload.get("trend") or ""),
+                "anomalies": payload.get("anomalies")
+                if isinstance(payload.get("anomalies"), list)
+                else [],
+                "source": "llm",
+            }
+            if not result["correlation"] and not result["trend"]:
+                raise ValueError("LLM 返回的深度分析为空")
+            return result
+        except Exception as exc:  # noqa: BLE001 —— 分析增强失败不影响主流程
+            self.log(f"深度分析 LLM 失败，回退占位实现: {exc}", "warning")
+            return fallback
+
     def _generate_insights(self, analysis: Dict, question: str) -> List[Dict]:
-        """生成业务洞察"""
+        """生成业务洞察：优先 LLM，校验失败时回退模板实现。"""
+        try:
+            payload = _agent_llm_json(
+                INSIGHTS_SYSTEM,
+                json.dumps(
+                    {"question": question, "analysis": analysis},
+                    ensure_ascii=False,
+                    default=str,
+                ),
+            )
+            raw = payload.get("insights")
+            if not isinstance(raw, list):
+                raise ValueError("insights 字段不是数组")
+            insights: List[Dict] = []
+            for item in raw[:5]:
+                if not isinstance(item, dict):
+                    continue
+                content = str(item.get("content") or "").strip()
+                if not content:
+                    continue
+                importance = item.get("importance")
+                if importance not in ("high", "medium", "low"):
+                    importance = "medium"
+                insights.append({
+                    "type": str(item.get("type") or "llm"),
+                    "content": content,
+                    "importance": importance,
+                })
+            if not insights:
+                raise ValueError("LLM 未生成有效洞察")
+            return insights
+        except Exception as exc:  # noqa: BLE001
+            self.log(f"洞察生成 LLM 失败，回退模板实现: {exc}", "warning")
+            return self._template_insights(analysis)
+
+    def _template_insights(self, analysis: Dict) -> List[Dict]:
+        """原模板洞察：LLM 不可用时的兜底，保证输出结构稳定。"""
         insights = []
-        
+
         # 基于分析结果生成洞察
         if analysis.get("data_points", 0) > 0:
             insights.append({
@@ -285,7 +478,7 @@ class AnalysisAgent(BaseAgent):
                 "content": f"共分析了 {analysis['data_points']} 条数据",
                 "importance": "medium"
             })
-        
+
         # 检查是否有统计数据
         for key, value in analysis.items():
             if isinstance(value, dict) and "mean" in value:
@@ -294,7 +487,7 @@ class AnalysisAgent(BaseAgent):
                     "content": f"{key} 平均值为 {value['mean']:.2f}",
                     "importance": "high"
                 })
-        
+
         return insights
     
     def _assess_data_quality(self, data: List[Dict]) -> Dict:
@@ -351,24 +544,34 @@ class ReportAgent(BaseAgent):
         
         try:
             # 1. 自主决策：确定报告重点
+            self.begin_step("determine_focus")
             focus = self._determine_focus(question, sql_result, analysis_result)
+            self.end_step("determine_focus")
             self.log(f"报告重点: {focus}")
             
             # 2. 生成运营建议
+            self.begin_step("recommendations")
             recommendations = self._generate_recommendations(
                 question, sql_result, analysis_result, focus
             )
+            self.end_step("recommendations")
             
             # 3. 自主决策：建议优先级排序
+            self.begin_step("prioritize")
             prioritized = self._prioritize_recommendations(recommendations)
+            self.end_step("prioritize")
             
             # 4. 生成摘要
+            self.begin_step("summary")
             summary = self._generate_summary(
                 question, sql_result, analysis_result, prioritized
             )
+            self.end_step("summary")
             
             # 5. 格式化输出
+            self.begin_step("format")
             formatted = self._format_output(summary, prioritized, analysis_result)
+            self.end_step("format")
             
             result = {
                 "summary": summary,
@@ -389,6 +592,7 @@ class ReportAgent(BaseAgent):
             )
             
         except Exception as e:
+            self.fail_open_steps(str(e))
             self.log(f"报告生成失败: {e}", "error")
             return Message(
                 sender=self.name,
@@ -433,12 +637,64 @@ class ReportAgent(BaseAgent):
         analysis_result: Dict,
         focus: List[str]
     ) -> List[Dict]:
-        """生成运营建议"""
+        """生成运营建议：优先 LLM，校验失败时回退模板实现。"""
+        insights = analysis_result.get("insights", [])
+        try:
+            payload = _agent_llm_json(
+                RECOMMENDATIONS_SYSTEM,
+                json.dumps({
+                    "question": question,
+                    "focus_areas": focus,
+                    "insights": insights,
+                    "statistics": analysis_result.get("details", {}),
+                    "row_count": sql_result.get("row_count", 0),
+                }, ensure_ascii=False, default=str),
+                switch="REPORT_USE_LLM",
+            )
+            raw = payload.get("recommendations")
+            if not isinstance(raw, list):
+                raise ValueError("recommendations 字段不是数组")
+            recommendations: List[Dict] = []
+            for item in raw[:5]:
+                if not isinstance(item, dict):
+                    continue
+                action = str(item.get("action") or "").strip()
+                if not action:
+                    continue
+                priority = item.get("priority")
+                if priority not in ("high", "medium", "low"):
+                    priority = "low"
+                # basis 缺失时用首条洞察补齐，保证每条建议有据可查
+                basis = item.get("basis") or (insights[0].get("content") if insights else "")
+                recommendations.append({
+                    "category": str(item.get("category") or "llm"),
+                    "action": action,
+                    "priority": priority,
+                    "basis": basis,
+                })
+            if not recommendations:
+                raise ValueError("LLM 未生成有效建议")
+            # LLM 条数不稳定：不足 3 条时用模板建议去重补齐，保证报告不单薄
+            if len(recommendations) < 3:
+                for extra in self._template_recommendations(sql_result, analysis_result, focus):
+                    if len(recommendations) >= 3:
+                        break
+                    if all(extra["action"] != r["action"] for r in recommendations):
+                        recommendations.append(extra)
+            return recommendations
+        except Exception as exc:  # noqa: BLE001 —— 报告增强失败不影响主流程
+            self.log(f"建议生成 LLM 失败，回退模板实现: {exc}", "warning")
+            return self._template_recommendations(sql_result, analysis_result, focus)
+
+    def _template_recommendations(
+        self, sql_result: Dict, analysis_result: Dict, focus: List[str]
+    ) -> List[Dict]:
+        """原模板建议：LLM 不可用时的兜底。"""
         recommendations = []
-        
+
         # 基于分析结果生成建议
         insights = analysis_result.get("insights", [])
-        
+
         for insight in insights:
             if insight.get("type") == "statistical":
                 recommendations.append({
@@ -447,7 +703,7 @@ class ReportAgent(BaseAgent):
                     "priority": "high" if insight.get("importance") == "high" else "medium",
                     "basis": insight
                 })
-        
+
         # 基于焦点生成建议
         if "coupon_performance" in focus:
             recommendations.append({
@@ -456,7 +712,7 @@ class ReportAgent(BaseAgent):
                 "priority": "high",
                 "basis": "优惠券核销率分析"
             })
-        
+
         if "driver_analysis" in focus:
             recommendations.append({
                 "category": "driver",
@@ -464,7 +720,7 @@ class ReportAgent(BaseAgent):
                 "priority": "medium",
                 "basis": "司机行为分析"
             })
-        
+
         # 通用建议
         if sql_result.get("row_count", 0) > 0:
             recommendations.append({
@@ -473,7 +729,7 @@ class ReportAgent(BaseAgent):
                 "priority": "low",
                 "basis": "数据分析完成"
             })
-        
+
         return recommendations
     
     def _prioritize_recommendations(self, recommendations: List[Dict]) -> List[Dict]:
@@ -491,20 +747,47 @@ class ReportAgent(BaseAgent):
         analysis_result: Dict,
         recommendations: List[Dict]
     ) -> str:
-        """生成摘要"""
+        """生成摘要：优先 LLM 写结论，失败时回退模板。"""
+        try:
+            payload = _agent_llm_json(
+                SUMMARY_SYSTEM,
+                json.dumps({
+                    "question": question,
+                    "row_count": sql_result.get("row_count", 0),
+                    "insights": analysis_result.get("insights", []),
+                    "recommendations": recommendations,
+                }, ensure_ascii=False, default=str),
+                switch="REPORT_USE_LLM",
+            )
+            summary = str(payload.get("summary") or "").strip()
+            if not summary:
+                raise ValueError("LLM 返回的摘要为空")
+            return summary
+        except Exception as exc:  # noqa: BLE001
+            self.log(f"摘要生成 LLM 失败，回退模板实现: {exc}", "warning")
+            return self._template_summary(question, sql_result, analysis_result, recommendations)
+
+    def _template_summary(
+        self,
+        question: str,
+        sql_result: Dict,
+        analysis_result: Dict,
+        recommendations: List[Dict]
+    ) -> str:
+        """原模板摘要：LLM 不可用时的兜底。"""
         data_count = sql_result.get("row_count", 0)
         insights_count = len(analysis_result.get("insights", []))
         recs_count = len(recommendations)
-        
+
         summary = f"针对问题「{question}」，系统分析了 {data_count} 条数据，"
         summary += f"发现了 {insights_count} 个业务洞察，"
         summary += f"提出了 {recs_count} 条运营建议。"
-        
+
         if recommendations:
             high_priority = [r for r in recommendations if r.get("priority") == "high"]
             if high_priority:
                 summary += f"其中 {len(high_priority)} 条为高优先级建议，建议重点关注。"
-        
+
         return summary
     
     def _format_output(

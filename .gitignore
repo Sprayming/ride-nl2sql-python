@@ -15,3 +15,4 @@ student.md
 
 # 语义会话 checkpoint（运行时产物）
 data/nlsql_sessions.db*
+backups/

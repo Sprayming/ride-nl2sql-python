@@ -10,16 +10,13 @@
 
 from __future__ import annotations
 
-import re
 from typing import List
 
-from app.nlsql.semantic import plan_contract
+from app.nlsql.semantic import meaning_evidence, plan_contract
 from app.nlsql.semantic.catalog import CATALOG, Catalog
 from app.nlsql.semantic.types import Choice, Plan, Session
 
 _STATUSES = {"query", "clarify", "reject"}
-_DATE_HINT = re.compile(r"\d{4}[-/年]\d{1,2}|\d{1,2}月")
-_RELATIVE_HINTS = ("今天", "昨天", "前天", "本周", "上周", "本月", "上月", "最近", "近")
 
 
 def check(session: Session, catalog: Catalog = CATALOG) -> None:
@@ -59,13 +56,19 @@ def check(session: Session, catalog: Catalog = CATALOG) -> None:
     decision.evidence = decision.evidence or {}
 
     missing: List[str] = []
-    if session.choice.metric is None and (not has_evidence(session, "metric") or not _meaning_metric(session, catalog)):
+    if session.choice.metric is None and (
+        not has_evidence(session, "metric") or not meaning_evidence.metric(session, catalog)
+    ):
         missing.append("metric")
-    if session.choice.start is None and (not has_evidence(session, "date") or not _meaning_date(session)):
+    if session.choice.start is None and (
+        not has_evidence(session, "date") or not meaning_evidence.date(session)
+    ):
         missing.append("date")
-    if plan.dimension != "none" and not has_evidence(session, "dimension"):
+    if plan.dimensions and not has_evidence(session, "dimension"):
         missing.append("dimension")
-    if plan.city and not has_evidence(session, "city"):
+    if plan_contract.has_city_filter(plan) and not (
+        has_evidence(session, "city") or has_evidence(session, "cities")
+    ):
         missing.append("city")
 
     if missing:
@@ -87,27 +90,6 @@ def has_evidence(session: Session, field: str) -> bool:
         and item.quote in session.messages[item.message]
         for item in quotes
     )
-
-
-def _last_message(session: Session) -> str:
-    return session.messages[-1] if session.messages else ""
-
-
-def _meaning_metric(session: Session, catalog: Catalog) -> bool:
-    """用户说出指标名或别名，本身就算口径依据（对应小哲的 MeaningEvidence.metric）。"""
-    plan = session.decision.plan if session.decision else None
-    metric = catalog.metric(plan.metric if plan else None)
-    if not metric:
-        return False
-    text = _last_message(session).lower()
-    names = list(metric.get("aliases", [])) + [metric.get("name", "")]
-    return any(name and str(name).lower() in text for name in names)
-
-
-def _meaning_date(session: Session) -> bool:
-    """显式日期或相对时间词，本身就算日期依据。"""
-    text = _last_message(session)
-    return bool(_DATE_HINT.search(text)) or any(word in text for word in _RELATIVE_HINTS)
 
 
 def clarify(session: Session, reason: str, missing: List[str]) -> None:
@@ -140,9 +122,10 @@ def choose(session: Session, choice: Choice, catalog: Catalog = CATALOG) -> None
         metric=metric,
         start=start,
         end=end,
-        dimension=old.dimension,
+        dimensions=old.dimensions,
         city=old.city,
-        end_inclusive=False if choice.start else old.end_inclusive,
+        cities=old.cities,
+        end_inclusive=True if choice.start else old.end_inclusive,
     )
 
     session.choice = Choice(

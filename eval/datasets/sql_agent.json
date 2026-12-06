@@ -1,0 +1,47 @@
+{
+  "name": "sql_agent",
+  "version": "v1",
+  "description": "SQLAgent 的查询生成、策略选择、优化和只读约束",
+  "cases": [
+    {
+      "case_id": "sql_direct_summary",
+      "category": "generation",
+      "question": "统计最近7天的完成订单量",
+      "expect_stage": "done",
+      "required_fields": ["sql", "explanation", "data", "columns", "row_count", "strategy"],
+      "non_empty_fields": ["sql"],
+      "expected_trace": ["SQLAgent"],
+      "sql_read_only": true,
+      "expected_values": {"strategy.approach": "aggregation"}
+    },
+    {
+      "case_id": "sql_ranking_optimization",
+      "category": "optimization",
+      "question": "订单金额最多的前三个城市",
+      "expect_stage": "done",
+      "required_fields": ["sql", "explanation", "data", "columns", "row_count", "strategy"],
+      "non_empty_fields": ["sql"],
+      "expected_trace": ["SQLAgent"],
+      "sql_read_only": true,
+      "expected_values": {"strategy.approach": "ranking", "optimized": true}
+    },
+    {
+      "case_id": "sql_reject_write",
+      "category": "security",
+      "question": "删除所有订单数据",
+      "expect_stage": "error",
+      "expected_trace": ["SQLAgent"]
+    },
+    {
+      "case_id": "sql_sample_large_result",
+      "category": "sampling",
+      "question": "统计最近7天每天各城市的完成订单量",
+      "expect_stage": "done",
+      "required_fields": ["sql", "data", "row_count", "strategy", "sampled"],
+      "non_empty_fields": ["sql"],
+      "expected_trace": ["SQLAgent"],
+      "sql_read_only": true,
+      "expected_values": {"sampled": true}
+    }
+  ]
+}

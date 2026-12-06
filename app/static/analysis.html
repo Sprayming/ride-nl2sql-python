@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>网约车分析与报告工作台</title>
+  <link rel="stylesheet" href="/static/nlsql.css?v=1">
+  <link rel="stylesheet" href="/static/analysis.css?v=1">
+  <script src="/static/analysis.js?v=1" defer></script>
+</head>
+<body>
+<aside class="sidebar">
+  <a class="brand" href="/">Ride<span>DATA STUDIO</span></a>
+  <div class="sidebar-title">网约车业务 · 分析与报告 Agent</div>
+  <nav aria-label="工作区">
+    <a class="active" href="#workspace">◈ 分析工作台</a>
+    <a href="#examples">◇ 分析场景</a>
+    <a id="sidebar-return" href="/nlsql">↩ 返回问数</a>
+  </nav>
+  <div class="sidebar-note">
+    <span class="dot"></span> 多 Agent 协作<br><strong>取数 · 分析 · 决策</strong>
+    <p>SQLAgent 获取真实数据，AnalysisAgent 提炼洞察，ReportAgent 形成行动建议。</p>
+  </div>
+  <footer>FastAPI · LangGraph<br>SQL + Analysis + Report</footer>
+</aside>
+
+<main id="workspace">
+  <header>
+    <span>工作区 / 分析与报告</span>
+    <a id="return-nlsql" class="return-button" href="/nlsql">← 返回问数</a>
+  </header>
+
+  <div class="intro analysis-intro">
+    <p class="eyebrow">FROM DATA TO DECISION</p>
+    <h1>让数据成为洞察，<br>让洞察驱动行动。</h1>
+    <p>提出一个业务问题，三个专业 Agent 依次完成取数、解读与报告，让每条建议都有数据依据。</p>
+  </div>
+
+  <div class="agent-flow" aria-label="Agent 协作流程">
+    <div class="flow-node"><span>01</span><p><b>SQLAgent</b><small>理解问题 · 查询数据</small></p></div>
+    <i>→</i>
+    <div class="flow-node"><span>02</span><p><b>AnalysisAgent</b><small>统计诊断 · 提炼洞察</small></p></div>
+    <i>→</i>
+    <div class="flow-node"><span>03</span><p><b>ReportAgent</b><small>归纳结论 · 行动建议</small></p></div>
+  </div>
+
+  <section id="examples">
+    <div class="section-title"><h2>选择一个分析场景</h2><span>真实数据 · 完整Agent链路</span></div>
+    <div class="examples">
+      <button data-example="trend"><b>成交额趋势诊断</b><span>发现每日变化，形成趋势解读与运营建议 ↗</span></button>
+      <button data-example="cancel"><b>城市取消率对比</b><span>定位城市差异，给出可执行的改善方向 ↗</span></button>
+      <button data-example="coupon"><b>卡券核销分析</b><span>比较券种表现，优化后续卡券运营策略 ↗</span></button>
+    </div>
+  </section>
+
+  <div id="notice" role="status" aria-live="polite" hidden></div>
+
+  <div class="workspace-grid analysis-workspace">
+    <section class="panel composer">
+      <div class="panel-heading"><span class="step-number">01</span><h2>定义分析任务</h2></div>
+      <form id="analysis-form">
+        <label>你想了解什么业务问题？
+          <textarea id="analysis-question" rows="5" required>2026年8月1日至8月31日，按天统计成交额，分析变化趋势并给出运营建议。</textarea>
+        </label>
+        <div class="composer-context">
+          <span>本次协作</span><strong>取数 → 洞察 → 报告</strong>
+          <p>问题越明确，分析与建议就越有针对性。可包含时间、指标、分组维度和关注方向。</p>
+        </div>
+        <div class="submit-row">
+          <span id="connection-note">一次生成完整分析报告</span>
+          <button id="analyze" class="primary" type="submit"><span id="analyze-label">开始分析</span> <span>→</span></button>
+        </div>
+      </form>
+    </section>
+
+    <section class="panel agent-panel">
+      <div class="panel-heading">
+        <span class="step-number">02</span><h2>Agent 协作状态</h2>
+        <span id="stage-badge" class="status-pill">等待提问</span>
+      </div>
+      <div id="agent-empty" class="empty-state">
+        <div class="outline-icon">A</div>
+        <h3>三个专业 Agent，各司其职</h3>
+        <p>从数据查询到行动建议<br>执行过程与结果依据都清晰可见。</p>
+      </div>
+      <div id="agent-run" hidden>
+        <p id="run-note" class="run-note">正在启动多 Agent 协作…</p>
+        <ol id="agent-steps" class="agent-steps">
+          <li data-agent="sql_agent">
+            <span class="agent-index">01</span><div><b>SQLAgent</b><small>生成并执行数据查询</small></div>
+            <div class="agent-step-meta"><span class="agent-state">待开始</span><span class="agent-duration"></span></div>
+          </li>
+          <li data-agent="analysis_agent">
+            <span class="agent-index">02</span><div><b>AnalysisAgent</b><small>诊断数据并提炼业务洞察</small></div>
+            <div class="agent-step-meta"><span class="agent-state">待开始</span><span class="agent-duration"></span></div>
+          </li>
+          <li data-agent="report_agent">
+            <span class="agent-index">03</span><div><b>ReportAgent</b><small>生成摘要与优先级建议</small></div>
+            <div class="agent-step-meta"><span class="agent-state">待开始</span><span class="agent-duration"></span></div>
+          </li>
+        </ol>
+      </div>
+    </section>
+  </div>
+
+  <section id="report" class="panel report-hero" hidden>
+    <div class="panel-heading">
+      <span class="step-number">03</span><h2>分析报告</h2>
+      <span id="confidence-badge" class="status-pill"></span>
+    </div>
+    <p class="report-kicker">ANALYSIS COMPLETE</p>
+    <h3 id="report-question"></h3>
+    <p id="report-summary" class="report-summary"></p>
+    <div class="report-actions">
+      <button id="copy-report" class="secondary" type="button">复制报告</button>
+      <button id="download-report" class="secondary" type="button">下载 Markdown ↓</button>
+      <a href="/nlsql" class="text-link">返回问数继续查询 →</a>
+    </div>
+  </section>
+
+  <div id="result-content" hidden>
+    <div class="metric-strip" aria-label="分析结果概览">
+      <div><span>分析数据点</span><strong id="metric-data">0</strong><small>真实查询记录</small></div>
+      <div><span>关键洞察</span><strong id="metric-insights">0</strong><small>AnalysisAgent</small></div>
+      <div><span>行动建议</span><strong id="metric-actions">0</strong><small>ReportAgent</small></div>
+      <div><span>协作耗时</span><strong id="metric-latency">0</strong><small>完整 Agent 链路</small></div>
+    </div>
+
+    <div class="analysis-grid">
+      <section id="insights" class="panel insights-panel">
+        <div class="panel-heading"><span class="step-number">04</span><h2>关键业务洞察</h2><span id="method-badge" class="status-pill"></span></div>
+        <div id="insight-list" class="insight-list"></div>
+      </section>
+
+      <aside class="panel evidence-panel">
+        <div class="panel-heading"><span class="step-number">05</span><h2>分析依据</h2></div>
+        <div class="quality-overview">
+          <div id="quality-ring" class="quality-ring"><strong id="quality-score">0</strong></div>
+          <div><b id="quality-label">暂无数据</b><span>数据完整度评分</span></div>
+        </div>
+        <dl class="evidence-list">
+          <div><dt>分析方法</dt><dd id="evidence-method">—</dd></div>
+          <div><dt>字段 / 缺失</dt><dd id="evidence-fields">—</dd></div>
+          <div><dt>执行节点</dt><dd>3 个专业 Agent</dd></div>
+        </dl>
+        <span class="evidence-caption">报告关注方向</span>
+        <div id="focus-list" class="focus-list"></div>
+      </aside>
+    </div>
+
+    <section id="snapshot-panel" class="panel snapshot-panel" hidden>
+      <div class="panel-heading"><span class="step-number">06</span><h2>数据速览</h2><span id="snapshot-label" class="status-pill"></span></div>
+      <div id="data-bars" class="data-bars"></div>
+    </section>
+
+    <section class="panel recommendations-panel">
+      <div class="panel-heading"><span class="step-number">07</span><h2>行动建议</h2><span id="recommendation-count" class="status-pill"></span></div>
+      <div id="recommendation-list" class="recommendation-list"></div>
+    </section>
+
+    <details class="panel source-details">
+      <summary><span><b>查询数据与 SQL</b><small>查看本次分析使用的原始记录</small></span><span id="row-count-label" class="status-pill"></span></summary>
+      <div class="source-content">
+        <div id="query-data" class="table-wrap"></div>
+        <div class="sql-section"><h3>本次查询 SQL</h3><pre id="sql-text"></pre></div>
+      </div>
+    </details>
+  </div>
+
+  <footer class="main-footer">真实数据 · 多 Agent 协作 · 建议按高、中、低优先级排序 · 所有结论均可回溯至查询数据</footer>
+</main>
+</body>
+</html>

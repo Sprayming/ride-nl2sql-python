@@ -1,0 +1,71 @@
+{
+  "name": "report_agent",
+  "version": "v1",
+  "description": "ReportAgent 固定输入下的报告重点、建议排序、摘要和置信度",
+  "cases": [
+    {
+      "case_id": "report_coupon",
+      "category": "focus",
+      "question": "优惠券核销表现如何",
+      "input": {
+        "sql_result": {"row_count": 2, "data": [{"coupon": "新人券", "used": 20}]},
+        "analysis_result": {"insights": [{"type": "statistical", "content": "核销率为 20%", "importance": "high"}], "data_quality": {"score": 100}}
+      },
+      "expect_stage": "done",
+      "expected_trace": ["ReportAgent"],
+      "required_fields": ["summary", "recommendations", "formatted_output", "focus_areas", "confidence"],
+      "non_empty_fields": ["summary", "formatted_output"],
+      "expected_focus_contains": "coupon_performance",
+      "min_recommendations": 2,
+      "priority_sorted": true
+    },
+    {
+      "case_id": "report_driver",
+      "category": "focus",
+      "question": "司机活跃度和运力情况",
+      "input": {
+        "sql_result": {"row_count": 3, "data": [{"driver_id": "d1"}]},
+        "analysis_result": {"insights": [], "data_quality": {"score": 80}}
+      },
+      "expect_stage": "done",
+      "expected_trace": ["ReportAgent"],
+      "required_fields": ["summary", "recommendations", "formatted_output", "focus_areas", "confidence"],
+      "expected_focus_contains": "driver_analysis",
+      "min_recommendations": 2,
+      "priority_sorted": true
+    },
+    {
+      "case_id": "report_empty_general",
+      "category": "edge_case",
+      "question": "生成经营总览",
+      "input": {"sql_result": {"row_count": 0, "data": []}, "analysis_result": {"insights": []}},
+      "expect_stage": "done",
+      "expected_trace": ["ReportAgent"],
+      "required_fields": ["summary", "recommendations", "formatted_output", "focus_areas", "confidence"],
+      "non_empty_fields": ["summary", "formatted_output"],
+      "expected_focus_contains": "general_overview",
+      "expected_values": {"confidence": 0.65}
+    },
+    {
+      "case_id": "report_priority_order",
+      "category": "recommendation_order",
+      "question": "根据统计洞察生成运营建议",
+      "input": {
+        "sql_result": {"row_count": 1, "data": [{"orders": 10}]},
+        "analysis_result": {
+          "insights": [
+            {"type": "statistical", "content": "中优先级统计", "importance": "medium"},
+            {"type": "statistical", "content": "高优先级统计", "importance": "high"}
+          ],
+          "data_quality": {"score": 90}
+        }
+      },
+      "expect_stage": "done",
+      "expected_trace": ["ReportAgent"],
+      "required_fields": ["summary", "recommendations", "formatted_output", "focus_areas", "confidence"],
+      "min_recommendations": 3,
+      "priority_sorted": true,
+      "expected_values": {"recommendations.0.priority": "high"}
+    }
+  ]
+}

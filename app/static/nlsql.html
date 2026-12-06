@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>网约车问数工作台</title>
+  <link rel="stylesheet" href="/static/nlsql.css?v=2">
+  <script src="/static/nlsql.js?v=2" defer></script>
+</head>
+<body>
+<aside class="sidebar">
+  <a class="brand" href="/">Ride<span>DATA STUDIO</span></a>
+  <div class="sidebar-title">网约车业务 · 问数 Agent</div>
+  <nav aria-label="工作区">
+    <a class="active" href="#workspace">◈ 问数工作台</a>
+    <a href="/analysis">▧ 分析与报告 ↗</a>
+    <a href="#examples">◇ 示例问题</a>
+  </nav>
+  <div class="sidebar-note">
+    <span class="dot"></span> 真实数据集<br><strong>2026 年 8—10 月</strong>
+    <p>每次查询使用一个指标，最多两个分组维度。金额单位：元。</p>
+  </div>
+  <footer>FastAPI · LangGraph<br>业务语义层 + MySQL 数仓</footer>
+</aside>
+
+<main id="workspace">
+  <header>
+    <span>工作区 / 网约车问数</span>
+    <div class="header-actions">
+      <a class="quiet analysis-entry" href="/analysis">分析与报告 ↗</a>
+      <button id="new-session" class="quiet">新建会话 ↗</button>
+    </div>
+  </header>
+
+  <div class="intro">
+    <p class="eyebrow">ASK WITH CONTEXT</p>
+    <h1>把问题说清楚，<br>让数据回答你。</h1>
+    <p>先明确指标和时间，再核对确认卡。确认之后才会查询 MySQL 数仓。</p>
+  </div>
+
+  <section id="examples">
+    <div class="section-title"><h2>从一个明确的问题开始</h2><span>单指标 · 最多两个维度</span></div>
+    <div class="examples">
+      <button data-example="gmv"><b>每日成交额</b><span>8 月 · 按天查看已完成订单金额 ↗</span></button>
+      <button data-example="cancel_rate"><b>城市取消率</b><span>8 月 · 按城市对比应答后取消占比 ↗</span></button>
+      <button data-example="coupon_used"><b>每月核销人数</b><span>8—9 月 · 按月统计券核销人数 ↗</span></button>
+    </div>
+  </section>
+
+  <div id="notice" role="status" aria-live="polite" hidden></div>
+
+  <div class="workspace-grid">
+    <section class="panel composer">
+      <div class="panel-heading"><span class="step-number">01</span><h2>准备一个明确的问题</h2></div>
+      <form id="question-form">
+        <details class="composer-options">
+          <summary>手工指定指标 / 分组 / 日期（可选）</summary>
+          <div class="form-grid">
+            <label>业务指标
+              <select id="metric">
+                <option value="gmv">成交额</option>
+                <option value="order_count">订单量</option>
+                <option value="avg_order_amount">客单价</option>
+                <option value="cancel_rate">取消率</option>
+                <option value="active_drivers">购卡司机数</option>
+                <option value="coupon_issued">购卡人数</option>
+                <option value="coupon_used">核销人数</option>
+                <option value="redemption_rate">核销率</option>
+              </select>
+            </label>
+            <label>分组方式（可多选，最多 2 个）
+              <select id="dimension" multiple size="4"></select>
+            </label>
+            <label>开始日期<input id="start" type="date" required value="2026-08-01"></label>
+            <label>结束日期（包含当天）<input id="end" type="date" required value="2026-08-31"></label>
+          </div>
+          <div class="composer-actions">
+            <button type="button" id="build-question" class="secondary">生成明确问法</button>
+            <span>一次只问一个指标</span>
+          </div>
+        </details>
+        <label>你的问题
+          <textarea id="question" rows="4" required>2026年8月1日至8月31日，按天统计成交额。</textarea>
+        </label>
+        <div class="submit-row">
+          <span id="connection-note">确认前不会执行 SQL</span>
+          <button id="ask" class="primary" type="submit">生成确认卡 <span>→</span></button>
+        </div>
+      </form>
+    </section>
+
+    <section class="panel answer">
+      <div class="panel-heading">
+        <span class="step-number">02</span><h2>核对与确认</h2>
+        <span id="stage-badge" class="status-pill">等待提问</span>
+      </div>
+      <div id="empty-state" class="empty-state">
+        <div class="outline-icon">✓</div>
+        <h3>把确认权留给你</h3>
+        <p>指标口径、日期区间、分组方式<br>会在这里逐项呈现。</p>
+      </div>
+      <div id="session-view" hidden>
+        <div id="reason" class="reason"></div>
+        <dl id="plan-card"></dl>
+        <ul id="warnings" class="warnings"></ul>
+        <form id="clarify-form" hidden>
+          <label id="choice-metric-label">请选择指标口径<select id="choice-metric"></select></label>
+          <div id="choice-dates" class="form-grid">
+            <label>开始日期<input id="choice-start" type="date"></label>
+            <label>结束日期（包含当天）<input id="choice-end" type="date"></label>
+          </div>
+          <button class="primary" type="submit">提交选择</button>
+        </form>
+        <div id="confirm-actions" class="button-row" hidden>
+          <button id="confirm" class="primary">确认并查询</button>
+          <button id="cancel" class="secondary">取消</button>
+        </div>
+        <details id="edit-panel">
+          <summary>修改问题 / 重新描述</summary>
+          <form id="reply-form">
+            <label>补充或修改<textarea id="reply" rows="3"></textarea></label>
+            <button class="secondary" type="submit">重新生成确认卡</button>
+          </form>
+        </details>
+        <p id="session-meta" class="meta"></p>
+      </div>
+    </section>
+  </div>
+
+  <section id="result-panel" class="panel result" hidden>
+    <div class="panel-heading">
+      <span class="step-number">03</span><h2>查询结果</h2>
+      <span id="result-unit" class="status-pill"></span>
+      <button id="download" class="quiet">下载 CSV ↓</button>
+    </div>
+    <div id="results" class="table-wrap"></div>
+  </section>
+
+  <footer class="main-footer">真实数据 2026 年 8—10 月 · 取消率 = 应答后取消 /（完单 + 应答后取消）· 核销率 = 核销人数 / 购卡人数</footer>
+</main>
+</body>
+</html>

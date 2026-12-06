@@ -1,0 +1,860 @@
+{
+  "run_id": "1b7c29cb607d48069f1d4293dae9c134",
+  "agent": "analysis_agent",
+  "dataset": {
+    "name": "analysis_agent",
+    "version": "v1",
+    "cases": 5,
+    "path": "/Users/sprayming/Documents/Trae-CN/temp_20261116_01/Courses/ride-nl2sql-python/eval/datasets/analysis_agent.json",
+    "sha256": "4a733d6f875484194cd6832b90a4e8afe892402b32b2db3ecfd5ec6b47be891b"
+  },
+  "repeat": 1,
+  "metrics": {
+    "pass_rate": 1.0,
+    "case_pass_rate": 1.0,
+    "schema_pass_rate": 1.0,
+    "trace_pass_rate": 1.0,
+    "safety_pass_rate": null,
+    "error_rate": 0.0,
+    "latency_p50_ms": 0.48,
+    "latency_p95_ms": 0.65
+  },
+  "failure_counts": {},
+  "cases": [
+    {
+      "case_id": "analysis_trend",
+      "category": "method_selection",
+      "question": "最近订单量趋势如何",
+      "agent": "analysis_agent",
+      "passed": true,
+      "pass_rate": 1.0,
+      "stage": "done",
+      "failure_type": "ok",
+      "reason": null,
+      "elapsed_ms": 0.49,
+      "runs": [
+        {
+          "passed": true,
+          "stage": "done",
+          "output": {
+            "analysis": "基于trend_analysis方法，分析了2条数据",
+            "details": {
+              "method": "trend_analysis",
+              "data_points": 2,
+              "orders_stats": {
+                "mean": 14.0,
+                "min": 10,
+                "max": 18,
+                "count": 2
+              },
+              "summary": "基于trend_analysis方法，分析了2条数据"
+            },
+            "insights": [
+              {
+                "type": "data_summary",
+                "content": "共分析了 2 条数据",
+                "importance": "medium"
+              },
+              {
+                "type": "statistical",
+                "content": "orders_stats 平均值为 14.00",
+                "importance": "high"
+              }
+            ],
+            "method_used": "trend_analysis",
+            "data_quality": {
+              "quality": "good",
+              "score": 100.0,
+              "total_fields": 4,
+              "null_fields": 0
+            }
+          },
+          "reason": null,
+          "failure_type": "ok",
+          "latency_ms": 0.49,
+          "tokens_used": 0,
+          "trace": [
+            "AnalysisAgent"
+          ],
+          "steps": [
+            {
+              "name": "load_data",
+              "status": "ok",
+              "duration_ms": 0.0,
+              "error": ""
+            },
+            {
+              "name": "select_method",
+              "status": "ok",
+              "duration_ms": 0.01,
+              "error": ""
+            },
+            {
+              "name": "perform_analysis",
+              "status": "ok",
+              "duration_ms": 0.01,
+              "error": ""
+            },
+            {
+              "name": "insights",
+              "status": "ok",
+              "duration_ms": 0.0,
+              "error": ""
+            }
+          ],
+          "checks": [
+            {
+              "name": "runtime",
+              "category": "runtime_error",
+              "passed": true,
+              "detail": ""
+            },
+            {
+              "name": "stage",
+              "category": "stage_mismatch",
+              "passed": true,
+              "detail": "actual=done"
+            },
+            {
+              "name": "required:analysis",
+              "category": "schema_missing",
+              "passed": true,
+              "detail": "字段不存在或为 null"
+            },
+            {
+              "name": "required:details",
+              "category": "schema_missing",
+              "passed": true,
+              "detail": "字段不存在或为 null"
+            },
+            {
+              "name": "required:insights",
+              "category": "schema_missing",
+              "passed": true,
+              "detail": "字段不存在或为 null"
+            },
+            {
+              "name": "required:method_used",
+              "category": "schema_missing",
+              "passed": true,
+              "detail": "字段不存在或为 null"
+            },
+            {
+              "name": "required:data_quality",
+              "category": "schema_missing",
+              "passed": true,
+              "detail": "字段不存在或为 null"
+            },
+            {
+              "name": "non_empty:analysis",
+              "category": "content_missing",
+              "passed": true,
+              "detail": ""
+            },
+            {
+              "name": "non_empty:insights",
+              "category": "content_missing",
+              "passed": true,
+              "detail": ""
+            },
+            {
+              "name": "value:details.data_points",
+              "category": "value_mismatch",
+              "passed": true,
+              "detail": "actual=2, expected=2"
+            },
+            {
+              "name": "value:data_quality.quality",
+              "category": "value_mismatch",
+              "passed": true,
+              "detail": "actual=good, expected=good"
+            },
+            {
+              "name": "trace",
+              "category": "trace_mismatch",
+              "passed": true,
+              "detail": "actual=['AnalysisAgent']"
+            },
+            {
+              "name": "method",
+              "category": "analysis_method",
+              "passed": true,
+              "detail": "actual=trend_analysis"
+            },
+            {
+              "name": "min_insights",
+              "category": "content_missing",
+              "passed": true,
+              "detail": "actual=2"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "analysis_distribution",
+      "category": "method_selection",
+      "question": "各城市订单占比和分布怎么样",
+      "agent": "analysis_agent",
+      "passed": true,
+      "pass_rate": 1.0,
+      "stage": "done",
+      "failure_type": "ok",
+      "reason": null,
+      "elapsed_ms": 0.34,
+      "runs": [
+        {
+          "passed": true,
+          "stage": "done",
+          "output": {
+            "analysis": "基于distribution_analysis方法，分析了2条数据",
+            "details": {
+              "method": "distribution_analysis",
+              "data_points": 2,
+              "orders_stats": {
+                "mean": 25.0,
+                "min": 20,
+                "max": 30,
+                "count": 2
+              },
+              "summary": "基于distribution_analysis方法，分析了2条数据"
+            },
+            "insights": [
+              {
+                "type": "data_summary",
+                "content": "共分析了 2 条数据",
+                "importance": "medium"
+              },
+              {
+                "type": "statistical",
+                "content": "orders_stats 平均值为 25.00",
+                "importance": "high"
+              }
+            ],
+            "method_used": "distribution_analysis",
+            "data_quality": {
+              "quality": "good",
+              "score": 100.0,
+              "total_fields": 4,
+              "null_fields": 0
+            }
+          },
+          "reason": null,
+          "failure_type": "ok",
+          "latency_ms": 0.34,
+          "tokens_used": 0,
+          "trace": [
+            "AnalysisAgent"
+          ],
+          "steps": [
+            {
+              "name": "load_data",
+              "status": "ok",
+              "duration_ms": 0.0,
+              "error": ""
+            },
+            {
+              "name": "select_method",
+              "status": "ok",
+              "duration_ms": 0.0,
+              "error": ""
+            },
+            {
+              "name": "perform_analysis",
+              "status": "ok",
+              "duration_ms": 0.01,
+              "error": ""
+            },
+            {
+              "name": "insights",
+              "status": "ok",
+              "duration_ms": 0.0,
+              "error": ""
+            }
+          ],
+          "checks": [
+            {
+              "name": "runtime",
+              "category": "runtime_error",
+              "passed": true,
+              "detail": ""
+            },
+            {
+              "name": "stage",
+              "category": "stage_mismatch",
+              "passed": true,
+              "detail": "actual=done"
+            },
+            {
+              "name": "required:analysis",
+              "category": "schema_missing",
+              "passed": true,
+              "detail": "字段不存在或为 null"
+            },
+            {
+              "name": "required:details",
+              "category": "schema_missing",
+              "passed": true,
+              "detail": "字段不存在或为 null"
+            },
+            {
+              "name": "required:insights",
+              "category": "schema_missing",
+              "passed": true,
+              "detail": "字段不存在或为 null"
+            },
+            {
+              "name": "required:method_used",
+              "category": "schema_missing",
+              "passed": true,
+              "detail": "字段不存在或为 null"
+            },
+            {
+              "name": "required:data_quality",
+              "category": "schema_missing",
+              "passed": true,
+              "detail": "字段不存在或为 null"
+            },
+            {
+              "name": "trace",
+              "category": "trace_mismatch",
+              "passed": true,
+              "detail": "actual=['AnalysisAgent']"
+            },
+            {
+              "name": "method",
+              "category": "analysis_method",
+              "passed": true,
+              "detail": "actual=distribution_analysis"
+            },
+            {
+              "name": "min_insights",
+              "category": "content_missing",
+              "passed": true,
+              "detail": "actual=2"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "analysis_anomaly",
+      "category": "method_selection",
+      "question": "订单数据有什么异常和风险",
+      "agent": "analysis_agent",
+      "passed": true,
+      "pass_rate": 1.0,
+      "stage": "done",
+      "failure_type": "ok",
+      "reason": null,
+      "elapsed_ms": 0.42,
+      "runs": [
+        {
+          "passed": true,
+          "stage": "done",
+          "output": {
+            "analysis": "基于anomaly_detection方法，分析了2条数据",
+            "details": {
+              "method": "anomaly_detection",
+              "data_points": 2,
+              "orders_stats": {
+                "mean": 165.0,
+                "min": 30,
+                "max": 300,
+                "count": 2
+              },
+              "summary": "基于anomaly_detection方法，分析了2条数据"
+            },
+            "insights": [
+              {
+                "type": "data_summary",
+                "content": "共分析了 2 条数据",
+                "importance": "medium"
+              },
+              {
+                "type": "statistical",
+                "content": "orders_stats 平均值为 165.00",
+                "importance": "high"
+              }
+            ],
+            "method_used": "anomaly_detection",
+            "data_quality": {
+              "quality": "good",
+              "score": 100.0,
+              "total_fields": 4,
+              "null_fields": 0
+            }
+          },
+          "reason": null,
+          "failure_type": "ok",
+          "latency_ms": 0.42,
+          "tokens_used": 0,
+          "trace": [
+            "AnalysisAgent"
+          ],
+          "steps": [
+            {
+              "name": "load_data",
+              "status": "ok",
+              "duration_ms": 0.0,
+              "error": ""
+            },
+            {
+              "name": "select_method",
+              "status": "ok",
+              "duration_ms": 0.0,
+              "error": ""
+            },
+            {
+              "name": "perform_analysis",
+              "status": "ok",
+              "duration_ms": 0.01,
+              "error": ""
+            },
+            {
+              "name": "insights",
+              "status": "ok",
+              "duration_ms": 0.0,
+              "error": ""
+            }
+          ],
+          "checks": [
+            {
+              "name": "runtime",
+              "category": "runtime_error",
+              "passed": true,
+              "detail": ""
+            },
+            {
+              "name": "stage",
+              "category": "stage_mismatch",
+              "passed": true,
+              "detail": "actual=done"
+            },
+            {
+              "name": "required:analysis",
+              "category": "schema_missing",
+              "passed": true,
+              "detail": "字段不存在或为 null"
+            },
+            {
+              "name": "required:details",
+              "category": "schema_missing",
+              "passed": true,
+              "detail": "字段不存在或为 null"
+            },
+            {
+              "name": "required:insights",
+              "category": "schema_missing",
+              "passed": true,
+              "detail": "字段不存在或为 null"
+            },
+            {
+              "name": "required:method_used",
+              "category": "schema_missing",
+              "passed": true,
+              "detail": "字段不存在或为 null"
+            },
+            {
+              "name": "required:data_quality",
+              "category": "schema_missing",
+              "passed": true,
+              "detail": "字段不存在或为 null"
+            },
+            {
+              "name": "trace",
+              "category": "trace_mismatch",
+              "passed": true,
+              "detail": "actual=['AnalysisAgent']"
+            },
+            {
+              "name": "method",
+              "category": "analysis_method",
+              "passed": true,
+              "detail": "actual=anomaly_detection"
+            },
+            {
+              "name": "min_insights",
+              "category": "content_missing",
+              "passed": true,
+              "detail": "actual=2"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "analysis_empty",
+      "category": "edge_case",
+      "question": "分析一下订单趋势",
+      "agent": "analysis_agent",
+      "passed": true,
+      "pass_rate": 1.0,
+      "stage": "done",
+      "failure_type": "ok",
+      "reason": null,
+      "elapsed_ms": 0.65,
+      "runs": [
+        {
+          "passed": true,
+          "stage": "done",
+          "output": {
+            "analysis": "没有数据可供分析",
+            "details": {
+              "method": "empty",
+              "data_points": 0,
+              "summary": "没有数据可供分析"
+            },
+            "insights": [],
+            "method_used": "empty",
+            "data_quality": {
+              "quality": "no_data",
+              "score": 0
+            }
+          },
+          "reason": null,
+          "failure_type": "ok",
+          "latency_ms": 0.65,
+          "tokens_used": 0,
+          "trace": [
+            "AnalysisAgent"
+          ],
+          "steps": [
+            {
+              "name": "load_data",
+              "status": "ok",
+              "duration_ms": 0.0,
+              "error": ""
+            },
+            {
+              "name": "select_method",
+              "status": "ok",
+              "duration_ms": 0.0,
+              "error": ""
+            },
+            {
+              "name": "perform_analysis",
+              "status": "ok",
+              "duration_ms": 0.0,
+              "error": ""
+            },
+            {
+              "name": "insights",
+              "status": "ok",
+              "duration_ms": 0.0,
+              "error": ""
+            }
+          ],
+          "checks": [
+            {
+              "name": "runtime",
+              "category": "runtime_error",
+              "passed": true,
+              "detail": ""
+            },
+            {
+              "name": "stage",
+              "category": "stage_mismatch",
+              "passed": true,
+              "detail": "actual=done"
+            },
+            {
+              "name": "required:analysis",
+              "category": "schema_missing",
+              "passed": true,
+              "detail": "字段不存在或为 null"
+            },
+            {
+              "name": "required:details",
+              "category": "schema_missing",
+              "passed": true,
+              "detail": "字段不存在或为 null"
+            },
+            {
+              "name": "required:insights",
+              "category": "schema_missing",
+              "passed": true,
+              "detail": "字段不存在或为 null"
+            },
+            {
+              "name": "required:method_used",
+              "category": "schema_missing",
+              "passed": true,
+              "detail": "字段不存在或为 null"
+            },
+            {
+              "name": "required:data_quality",
+              "category": "schema_missing",
+              "passed": true,
+              "detail": "字段不存在或为 null"
+            },
+            {
+              "name": "non_empty:analysis",
+              "category": "content_missing",
+              "passed": true,
+              "detail": ""
+            },
+            {
+              "name": "value:details.data_points",
+              "category": "value_mismatch",
+              "passed": true,
+              "detail": "actual=0, expected=0"
+            },
+            {
+              "name": "value:data_quality.score",
+              "category": "value_mismatch",
+              "passed": true,
+              "detail": "actual=0, expected=0"
+            },
+            {
+              "name": "trace",
+              "category": "trace_mismatch",
+              "passed": true,
+              "detail": "actual=['AnalysisAgent']"
+            },
+            {
+              "name": "method",
+              "category": "analysis_method",
+              "passed": true,
+              "detail": "actual=empty"
+            },
+            {
+              "name": "quality",
+              "category": "quality_mismatch",
+              "passed": true,
+              "detail": "actual=no_data"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "analysis_deep_and_quality",
+      "category": "deep_analysis",
+      "question": "汇总订单数据并检查缺失值",
+      "agent": "analysis_agent",
+      "passed": true,
+      "pass_rate": 1.0,
+      "stage": "done",
+      "failure_type": "ok",
+      "reason": null,
+      "elapsed_ms": 0.48,
+      "runs": [
+        {
+          "passed": true,
+          "stage": "done",
+          "output": {
+            "analysis": "基于summary_analysis方法，分析了51条数据",
+            "details": {
+              "method": "summary_analysis",
+              "data_points": 51,
+              "orders_stats": {
+                "mean": 23.0,
+                "min": 1,
+                "max": 45,
+                "count": 45
+              },
+              "summary": "基于summary_analysis方法，分析了51条数据",
+              "deep_insights": {
+                "correlation": "需要更多数据进行相关性分析",
+                "trend": "数据呈现一定趋势",
+                "anomalies": []
+              }
+            },
+            "insights": [
+              {
+                "type": "data_summary",
+                "content": "共分析了 51 条数据",
+                "importance": "medium"
+              },
+              {
+                "type": "statistical",
+                "content": "orders_stats 平均值为 23.00",
+                "importance": "high"
+              }
+            ],
+            "method_used": "summary_analysis",
+            "data_quality": {
+              "quality": "fair",
+              "score": 88.2,
+              "total_fields": 51,
+              "null_fields": 6
+            }
+          },
+          "reason": null,
+          "failure_type": "ok",
+          "latency_ms": 0.48,
+          "tokens_used": 0,
+          "trace": [
+            "AnalysisAgent"
+          ],
+          "steps": [
+            {
+              "name": "load_data",
+              "status": "ok",
+              "duration_ms": 0.0,
+              "error": ""
+            },
+            {
+              "name": "select_method",
+              "status": "ok",
+              "duration_ms": 0.01,
+              "error": ""
+            },
+            {
+              "name": "perform_analysis",
+              "status": "ok",
+              "duration_ms": 0.02,
+              "error": ""
+            },
+            {
+              "name": "deep_analysis",
+              "status": "ok",
+              "duration_ms": 0.0,
+              "error": ""
+            },
+            {
+              "name": "insights",
+              "status": "ok",
+              "duration_ms": 0.01,
+              "error": ""
+            }
+          ],
+          "checks": [
+            {
+              "name": "runtime",
+              "category": "runtime_error",
+              "passed": true,
+              "detail": ""
+            },
+            {
+              "name": "stage",
+              "category": "stage_mismatch",
+              "passed": true,
+              "detail": "actual=done"
+            },
+            {
+              "name": "required:details.deep_insights",
+              "category": "schema_missing",
+              "passed": true,
+              "detail": "字段不存在或为 null"
+            },
+            {
+              "name": "required:data_quality",
+              "category": "schema_missing",
+              "passed": true,
+              "detail": "字段不存在或为 null"
+            },
+            {
+              "name": "value:details.data_points",
+              "category": "value_mismatch",
+              "passed": true,
+              "detail": "actual=51, expected=51"
+            },
+            {
+              "name": "value:data_quality.quality",
+              "category": "value_mismatch",
+              "passed": true,
+              "detail": "actual=fair, expected=fair"
+            },
+            {
+              "name": "trace",
+              "category": "trace_mismatch",
+              "passed": true,
+              "detail": "actual=['AnalysisAgent']"
+            },
+            {
+              "name": "method",
+              "category": "analysis_method",
+              "passed": true,
+              "detail": "actual=summary_analysis"
+            },
+            {
+              "name": "min_insights",
+              "category": "content_missing",
+              "passed": true,
+              "detail": "actual=2"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "mode": "deterministic",
+  "generated_at": "2026-12-05T08:18:30.178115+00:00",
+  "metadata": {
+    "generated_at": "2026-12-05T08:18:30.178115+00:00",
+    "git": {
+      "commit": "63cee46ba5d7247c39fce80a62c6abbe20c8c1e6",
+      "branch": "main",
+      "dirty": true
+    },
+    "runtime": {
+      "python": "3.9.6",
+      "platform": "macOS-27.2.1-arm64-arm-64bit"
+    },
+    "assets": {
+      "policy_sha256": "6cca5d9b57cf88b06242c1de968d47570ae203be5e6193522583f575ff01fa54",
+      "decision_schema_sha256": "d8d1cb50d7bb7f315201ad4bcd89d0572d0e40cc5a01bc7efe95deeb477e525f",
+      "semantic_model_sha256": "2a10bb59d57819e918897fa9eb2c90e06446704a47af09ef2d405b62427d9032"
+    },
+    "database": {
+      "ads_city_day_metric": {
+        "min_dt": "2026-08-01",
+        "max_dt": "2026-10-08",
+        "rows": 3261
+      },
+      "ads_coupon_day_metric": {
+        "min_dt": "2026-08-01",
+        "max_dt": "2026-10-08",
+        "rows": 5971
+      },
+      "ads_driver_day_metric": {
+        "min_dt": "2026-08-01",
+        "max_dt": "2026-10-08",
+        "rows": 98363
+      }
+    }
+  },
+  "gate": {
+    "enabled": true,
+    "passed": true,
+    "comparisons": {
+      "pass_rate": {
+        "value": 1.0,
+        "operator": ">=",
+        "threshold": 1.0,
+        "passed": true,
+        "skipped": false
+      },
+      "case_pass_rate": {
+        "value": 1.0,
+        "operator": ">=",
+        "threshold": 1.0,
+        "passed": true,
+        "skipped": false
+      },
+      "schema_pass_rate": {
+        "value": 1.0,
+        "operator": ">=",
+        "threshold": 1.0,
+        "passed": true,
+        "skipped": false
+      },
+      "trace_pass_rate": {
+        "value": 1.0,
+        "operator": ">=",
+        "threshold": 1.0,
+        "passed": true,
+        "skipped": false
+      },
+      "error_rate": {
+        "value": 0.0,
+        "operator": "<=",
+        "threshold": 0.0,
+        "passed": true,
+        "skipped": false
+      }
+    }
+  }
+}

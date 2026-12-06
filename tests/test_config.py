@@ -9,7 +9,8 @@ class TestSettings:
         settings = Settings()
         assert settings.db_host == "127.0.0.1"
         assert settings.db_port == 3306
-        assert settings.db_name == "ride_hailing"
+        assert settings.db_driver == "mysql"
+        assert settings.db_name == "ride_platform"
         assert settings.debug is True
     
     def test_settings_from_env(self, monkeypatch):

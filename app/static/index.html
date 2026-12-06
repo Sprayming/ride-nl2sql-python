@@ -640,22 +640,22 @@
             <div class="qa-hero-sub">用自然语言提问，AI 自动生成 SQL 并分析 — 就像和一个数据分析师对话</div>
             <div class="qa-search">
                 <span class="qa-search-icon">🔍</span>
-                <input type="text" id="hero-question" placeholder="问我任何运营问题，例如：各券种核销率分别是多少？" onkeypress="if(event.key==='Enter')submitHeroQuery()" />
+                <input type="text" id="hero-question" placeholder="例如：2026年8月各城市成交额" onkeypress="if(event.key==='Enter')submitHeroQuery()" />
                 <button id="hero-query-btn" onclick="submitHeroQuery()">提问</button>
             </div>
             <div class="qa-suggestions">
                 <span class="qa-suggestions-label">试试：</span>
-                <button class="qa-chip" onclick="fillHeroQuestion('上周订单总数是多少')">上周订单总数</button>
-                <button class="qa-chip" onclick="fillHeroQuestion('各券种核销率分别是多少')">各券种核销率</button>
-                <button class="qa-chip" onclick="fillHeroQuestion('哪个价位的卡券核销率最高')">核销率最高的价位</button>
-                <button class="qa-chip" onclick="fillHeroQuestion('Top10 司机订单数')">Top10 司机</button>
+                <button class="qa-chip" onclick="fillHeroQuestion('2026年8月1日至8月31日，按天统计成交额')">每日成交额</button>
+                <button class="qa-chip" onclick="fillHeroQuestion('2026年8月各城市应答后取消率是多少')">城市取消率</button>
+                <button class="qa-chip" onclick="fillHeroQuestion('2026年8月至9月每月核销人数是多少')">每月核销人数</button>
+                <button class="qa-chip" onclick="fillHeroQuestion('2026年9月各卡券类型的购卡人数是多少')">各券种购卡人数</button>
             </div>
             <div id="hero-query-result" style="display:none;"></div>
         </div>
 
         <nav class="nav-tabs">
             <button class="nav-tab active" onclick="switchTab('dashboard')">📊 仪表盘</button>
-            <button class="nav-tab" onclick="switchTab('query')">🔍 智能查询</button>
+            <button class="nav-tab" onclick="location.href='/nlsql'">🔍 智能查询</button>
             <button class="nav-tab" onclick="switchTab('charts')">📈 数据图表</button>
             <button class="nav-tab" onclick="switchTab('history')">📋 查询历史</button>
         </nav>
@@ -1007,6 +1007,17 @@
             reject: '已拒绝', error: '执行失败', cancelled: '已取消'
         };
 
+        const METRIC_LABEL = {
+            gmv: '成交额', order_count: '订单量', avg_order_amount: '客单价', cancel_rate: '取消率',
+            coupon_issued: '购卡人数', coupon_used: '核销人数', redemption_rate: '核销率',
+            active_drivers: '购卡司机数'
+        };
+
+        const DIMENSION_LABEL = {
+            day: '按天', month: '按月', city: '按城市',
+            coupon_type: '按券类型', driver_level: '按司机分层'
+        };
+
         function escapeHtml(text) {
             return String(text ?? '').replace(/[&<>"']/g, ch => (
                 { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]
@@ -1073,10 +1084,18 @@
 
             let html = `<div class="result-card"><h4>🧭 受控计划 · ${label}</h4>`;
             if (plan) {
+                const metricLabel = METRIC_LABEL[plan.metric];
+                const dimensions = (plan.dimensions || []).filter(d => d && d !== 'none');
+                const cities = plan.cities || [];
+                const dimensionText = dimensions.length
+                    ? dimensions.map(d => DIMENSION_LABEL[d] || d).join(' × ')
+                    : '不分组';
+                const cityText = plan.city ? plan.city : (cities.length ? cities.join('、') : '不限');
                 html += `<div class="plan-grid">
-                    <span>指标</span><b>${escapeHtml(plan.metric || '待定')}</b>
+                    <span>指标</span><b>${escapeHtml(metricLabel ? metricLabel + '（' + plan.metric + '）' : (plan.metric || '待定'))}</b>
                     <span>时间</span><b>${escapeHtml(plan.start || '待定')} → ${escapeHtml(plan.end || '待定')}（排他上界）</b>
-                    <span>分组</span><b>${escapeHtml(plan.dimension)}${plan.city ? ' · ' + escapeHtml(plan.city) : ''}</b>
+                    <span>分组</span><b>${escapeHtml(dimensionText)}</b>
+                    <span>城市筛选</span><b>${escapeHtml(cityText)}</b>
                 </div>`;
             }
             html += `<p class="plan-reason">${escapeHtml(session.reason || '')}</p></div>`;
@@ -1224,40 +1243,14 @@
             resultDiv.innerHTML = html;
         }
 
-        // 顶部全局搜索框提交（页面最顶部的问答入口）
+        // 顶部全局搜索框提交：进入 Java 风格问数工作台，确认后才执行
         async function submitHeroQuery() {
-            const questionInput = document.getElementById('hero-question');
-            const queryBtn = document.getElementById('hero-query-btn');
-            const resultDiv = document.getElementById('hero-query-result');
-
-            const question = questionInput.value.trim();
+            const question = document.getElementById('hero-question').value.trim();
             if (!question) {
                 alert('请输入查询问题');
                 return;
             }
-
-            queryBtn.disabled = true;
-            queryBtn.textContent = '分析中...';
-            resultDiv.style.display = 'block';
-            resultDiv.innerHTML = '<div class="loading">正在分析数据，请稍候...</div>';
-
-            try {
-                const response = await fetch('/api/query/', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ question: question })
-                });
-                const data = await response.json();
-                if (!response.ok) {
-                    throw new Error(data.detail || '查询失败');
-                }
-                displayResult(data, 'hero-query-result');
-            } catch (error) {
-                resultDiv.innerHTML = `<div class="error">查询失败: ${error.message}</div>`;
-            } finally {
-                queryBtn.disabled = false;
-                queryBtn.textContent = '提问';
-            }
+            location.href = '/nlsql?q=' + encodeURIComponent(question);
         }
 
         // 点击示例问题，自动填入并提交

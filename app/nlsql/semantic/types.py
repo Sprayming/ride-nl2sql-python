@@ -15,13 +15,14 @@ from pydantic import BaseModel, Field
 
 
 class Plan(BaseModel):
-    """受控计划：模型只能决定「查什么指标、按什么分组、哪段时间、哪个城市」。"""
+    """受控计划：模型只能决定「查什么指标、按哪些维度分组、哪段时间、哪些城市」。"""
 
     metric: Optional[str] = None
     start: Optional[str] = None
     end: Optional[str] = None
-    dimension: str = "none"
+    dimensions: List[str] = Field(default_factory=list)
     city: Optional[str] = None
+    cities: Optional[List[str]] = None
     end_inclusive: Optional[bool] = None
 
 
@@ -70,8 +71,15 @@ class Session(BaseModel):
     decision: Optional[Decision] = None
     choice: Choice = Field(default_factory=Choice)
     warnings: List[str] = Field(default_factory=list)
+    stage_since: float = 0.0
     rows: List[List[Any]] = Field(default_factory=list)
     columns: List[str] = Field(default_factory=list)
     sql: Optional[str] = None
     params: List[Any] = Field(default_factory=list)
     elapsed_ms: float = 0.0
+    # 本会话累计消耗的 token（规划节点按 llm_usage 前后差值累加）。
+    # 评测中台按这个字段统计单题成本，避免只看时延不看钱。
+    tokens: int = 0
+    # 节点级执行轨迹：每个图节点记录 name/status/duration_ms/error/stage。
+    # 评测中台按这份轨迹判断节点是否真的执行、耗时和失败点。
+    node_trace: List[Dict[str, Any]] = Field(default_factory=list)

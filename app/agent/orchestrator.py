@@ -68,6 +68,24 @@ class MultiAgentOrchestrator:
             message.msg_type.value
         )
     
+    @staticmethod
+    def _agent_step(agent, name: str) -> Dict[str, Any]:
+        """把子 Agent 的阶段 steps 汇总成一个编排节点（供评测中台展示）。"""
+        agent_steps = getattr(agent, "steps", []) or []
+        if not agent_steps:
+            return {"name": name, "status": "not_reached", "duration_ms": 0.0, "error": ""}
+        errors = [
+            step.get("error")
+            for step in agent_steps
+            if step.get("status") == "error" and step.get("error")
+        ]
+        return {
+            "name": name,
+            "status": "error" if any(step.get("status") == "error" for step in agent_steps) else "ok",
+            "duration_ms": round(sum(float(step.get("duration_ms") or 0) for step in agent_steps), 2),
+            "error": errors[0] if errors else "",
+        }
+
     async def process(self, question: str) -> Dict[str, Any]:
         """处理用户问题"""
         logger.info("收到问题: {}", question[:100])
@@ -87,6 +105,8 @@ class MultiAgentOrchestrator:
         final_result = {
             "question": question,
             "result": result.content if result else {},
+            "stage": "error" if result and result.msg_type == MessageType.ERROR else "done",
+            "error": result.content.get("error") if result and result.msg_type == MessageType.ERROR else None,
             "agent_trace": self._get_agent_trace(),
             "shared_context": self.shared_memory.get_all(),
             "execution_time": datetime.now().isoformat(),
@@ -94,6 +114,12 @@ class MultiAgentOrchestrator:
                 self.sql_agent.name,
                 self.analysis_agent.name,
                 self.report_agent.name
+            ],
+            # 编排节点级 steps：哪个子 Agent 执行了、耗时与失败点。
+            "steps": [
+                self._agent_step(self.sql_agent, "sql_agent"),
+                self._agent_step(self.analysis_agent, "analysis_agent"),
+                self._agent_step(self.report_agent, "report_agent"),
             ]
         }
         

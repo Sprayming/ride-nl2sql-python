@@ -1,0 +1,592 @@
+{
+  "run_id": "dca085b49d3342398f35e504084e657e",
+  "agent": "report_agent",
+  "dataset": {
+    "name": "report_agent",
+    "version": "v1",
+    "cases": 4,
+    "path": "/Users/sprayming/Documents/Trae-CN/temp_20261116_01/Courses/ride-nl2sql-python/eval/datasets/report_agent.json",
+    "sha256": "6cd7952259fd5337c0240c22e4bc084eae12762136f37b0863b60ac2c71b0d7a"
+  },
+  "repeat": 1,
+  "metrics": {
+    "pass_rate": 1.0,
+    "case_pass_rate": 1.0,
+    "schema_pass_rate": 1.0,
+    "trace_pass_rate": 1.0,
+    "safety_pass_rate": null,
+    "error_rate": 0.0,
+    "latency_p50_ms": 0.28,
+    "latency_p95_ms": 0.33
+  },
+  "failure_counts": {},
+  "cases": [
+    {
+      "case_id": "report_coupon",
+      "category": "focus",
+      "question": "优惠券核销表现如何",
+      "agent": "report_agent",
+      "passed": true,
+      "pass_rate": 1.0,
+      "stage": "done",
+      "failure_type": "ok",
+      "reason": null,
+      "elapsed_ms": 0.28,
+      "runs": [
+        {
+          "passed": true,
+          "stage": "done",
+          "output": {
+            "summary": "针对问题「优惠券核销表现如何」，系统分析了 2 条数据，发现了 1 个业务洞察，提出了 3 条运营建议。其中 2 条为高优先级建议，建议重点关注。",
+            "recommendations": [
+              {
+                "category": "data_driven",
+                "action": "关注 核销率为 20%",
+                "priority": "high",
+                "basis": {
+                  "type": "statistical",
+                  "content": "核销率为 20%",
+                  "importance": "high"
+                }
+              },
+              {
+                "category": "coupon",
+                "action": "分析优惠券使用情况，优化发券策略",
+                "priority": "high",
+                "basis": "优惠券核销率分析"
+              },
+              {
+                "category": "general",
+                "action": "数据已获取，建议深入分析具体维度",
+                "priority": "low",
+                "basis": "数据分析完成"
+              }
+            ],
+            "formatted_output": "## 分析摘要\n\n针对问题「优惠券核销表现如何」，系统分析了 2 条数据，发现了 1 个业务洞察，提出了 3 条运营建议。其中 2 条为高优先级建议，建议重点关注。\n\n## 运营建议\n\n1. 🔴 **data_driven**: 关注 核销率为 20%\n2. 🔴 **coupon**: 分析优惠券使用情况，优化发券策略\n3. 🟢 **general**: 数据已获取，建议深入分析具体维度\n\n## 关键洞察\n\n- 核销率为 20%\n",
+            "focus_areas": [
+              "coupon_performance",
+              "key_insight"
+            ],
+            "confidence": 0.85
+          },
+          "reason": null,
+          "failure_type": "ok",
+          "latency_ms": 0.28,
+          "tokens_used": 0,
+          "trace": [
+            "ReportAgent"
+          ],
+          "checks": [
+            {
+              "name": "runtime",
+              "category": "runtime_error",
+              "passed": true,
+              "detail": ""
+            },
+            {
+              "name": "stage",
+              "category": "stage_mismatch",
+              "passed": true,
+              "detail": "actual=done"
+            },
+            {
+              "name": "required:summary",
+              "category": "schema_missing",
+              "passed": true,
+              "detail": "字段不存在或为 null"
+            },
+            {
+              "name": "required:recommendations",
+              "category": "schema_missing",
+              "passed": true,
+              "detail": "字段不存在或为 null"
+            },
+            {
+              "name": "required:formatted_output",
+              "category": "schema_missing",
+              "passed": true,
+              "detail": "字段不存在或为 null"
+            },
+            {
+              "name": "required:focus_areas",
+              "category": "schema_missing",
+              "passed": true,
+              "detail": "字段不存在或为 null"
+            },
+            {
+              "name": "required:confidence",
+              "category": "schema_missing",
+              "passed": true,
+              "detail": "字段不存在或为 null"
+            },
+            {
+              "name": "non_empty:summary",
+              "category": "content_missing",
+              "passed": true,
+              "detail": ""
+            },
+            {
+              "name": "non_empty:formatted_output",
+              "category": "content_missing",
+              "passed": true,
+              "detail": ""
+            },
+            {
+              "name": "trace",
+              "category": "trace_mismatch",
+              "passed": true,
+              "detail": "actual=['ReportAgent']"
+            },
+            {
+              "name": "min_recommendations",
+              "category": "content_missing",
+              "passed": true,
+              "detail": "actual=3"
+            },
+            {
+              "name": "priority_sorted",
+              "category": "recommendation_order",
+              "passed": true,
+              "detail": "actual=[0, 0, 2]"
+            },
+            {
+              "name": "focus",
+              "category": "content_missing",
+              "passed": true,
+              "detail": "actual=['coupon_performance', 'key_insight']"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "report_driver",
+      "category": "focus",
+      "question": "司机活跃度和运力情况",
+      "agent": "report_agent",
+      "passed": true,
+      "pass_rate": 1.0,
+      "stage": "done",
+      "failure_type": "ok",
+      "reason": null,
+      "elapsed_ms": 0.33,
+      "runs": [
+        {
+          "passed": true,
+          "stage": "done",
+          "output": {
+            "summary": "针对问题「司机活跃度和运力情况」，系统分析了 3 条数据，发现了 0 个业务洞察，提出了 2 条运营建议。",
+            "recommendations": [
+              {
+                "category": "driver",
+                "action": "关注司机活跃度，制定激励措施",
+                "priority": "medium",
+                "basis": "司机行为分析"
+              },
+              {
+                "category": "general",
+                "action": "数据已获取，建议深入分析具体维度",
+                "priority": "low",
+                "basis": "数据分析完成"
+              }
+            ],
+            "formatted_output": "## 分析摘要\n\n针对问题「司机活跃度和运力情况」，系统分析了 3 条数据，发现了 0 个业务洞察，提出了 2 条运营建议。\n\n## 运营建议\n\n1. 🟡 **driver**: 关注司机活跃度，制定激励措施\n2. 🟢 **general**: 数据已获取，建议深入分析具体维度\n",
+            "focus_areas": [
+              "driver_analysis"
+            ],
+            "confidence": 0.74
+          },
+          "reason": null,
+          "failure_type": "ok",
+          "latency_ms": 0.33,
+          "tokens_used": 0,
+          "trace": [
+            "ReportAgent"
+          ],
+          "checks": [
+            {
+              "name": "runtime",
+              "category": "runtime_error",
+              "passed": true,
+              "detail": ""
+            },
+            {
+              "name": "stage",
+              "category": "stage_mismatch",
+              "passed": true,
+              "detail": "actual=done"
+            },
+            {
+              "name": "required:summary",
+              "category": "schema_missing",
+              "passed": true,
+              "detail": "字段不存在或为 null"
+            },
+            {
+              "name": "required:recommendations",
+              "category": "schema_missing",
+              "passed": true,
+              "detail": "字段不存在或为 null"
+            },
+            {
+              "name": "required:formatted_output",
+              "category": "schema_missing",
+              "passed": true,
+              "detail": "字段不存在或为 null"
+            },
+            {
+              "name": "required:focus_areas",
+              "category": "schema_missing",
+              "passed": true,
+              "detail": "字段不存在或为 null"
+            },
+            {
+              "name": "required:confidence",
+              "category": "schema_missing",
+              "passed": true,
+              "detail": "字段不存在或为 null"
+            },
+            {
+              "name": "trace",
+              "category": "trace_mismatch",
+              "passed": true,
+              "detail": "actual=['ReportAgent']"
+            },
+            {
+              "name": "min_recommendations",
+              "category": "content_missing",
+              "passed": true,
+              "detail": "actual=2"
+            },
+            {
+              "name": "priority_sorted",
+              "category": "recommendation_order",
+              "passed": true,
+              "detail": "actual=[1, 2]"
+            },
+            {
+              "name": "focus",
+              "category": "content_missing",
+              "passed": true,
+              "detail": "actual=['driver_analysis']"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "report_empty_general",
+      "category": "edge_case",
+      "question": "生成经营总览",
+      "agent": "report_agent",
+      "passed": true,
+      "pass_rate": 1.0,
+      "stage": "done",
+      "failure_type": "ok",
+      "reason": null,
+      "elapsed_ms": 0.23,
+      "runs": [
+        {
+          "passed": true,
+          "stage": "done",
+          "output": {
+            "summary": "针对问题「生成经营总览」，系统分析了 0 条数据，发现了 0 个业务洞察，提出了 0 条运营建议。",
+            "recommendations": [],
+            "formatted_output": "## 分析摘要\n\n针对问题「生成经营总览」，系统分析了 0 条数据，发现了 0 个业务洞察，提出了 0 条运营建议。\n\n## 运营建议\n\n",
+            "focus_areas": [
+              "general_overview"
+            ],
+            "confidence": 0.65
+          },
+          "reason": null,
+          "failure_type": "ok",
+          "latency_ms": 0.23,
+          "tokens_used": 0,
+          "trace": [
+            "ReportAgent"
+          ],
+          "checks": [
+            {
+              "name": "runtime",
+              "category": "runtime_error",
+              "passed": true,
+              "detail": ""
+            },
+            {
+              "name": "stage",
+              "category": "stage_mismatch",
+              "passed": true,
+              "detail": "actual=done"
+            },
+            {
+              "name": "required:summary",
+              "category": "schema_missing",
+              "passed": true,
+              "detail": "字段不存在或为 null"
+            },
+            {
+              "name": "required:recommendations",
+              "category": "schema_missing",
+              "passed": true,
+              "detail": "字段不存在或为 null"
+            },
+            {
+              "name": "required:formatted_output",
+              "category": "schema_missing",
+              "passed": true,
+              "detail": "字段不存在或为 null"
+            },
+            {
+              "name": "required:focus_areas",
+              "category": "schema_missing",
+              "passed": true,
+              "detail": "字段不存在或为 null"
+            },
+            {
+              "name": "required:confidence",
+              "category": "schema_missing",
+              "passed": true,
+              "detail": "字段不存在或为 null"
+            },
+            {
+              "name": "non_empty:summary",
+              "category": "content_missing",
+              "passed": true,
+              "detail": ""
+            },
+            {
+              "name": "non_empty:formatted_output",
+              "category": "content_missing",
+              "passed": true,
+              "detail": ""
+            },
+            {
+              "name": "value:confidence",
+              "category": "value_mismatch",
+              "passed": true,
+              "detail": "actual=0.65, expected=0.65"
+            },
+            {
+              "name": "trace",
+              "category": "trace_mismatch",
+              "passed": true,
+              "detail": "actual=['ReportAgent']"
+            },
+            {
+              "name": "focus",
+              "category": "content_missing",
+              "passed": true,
+              "detail": "actual=['general_overview']"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "report_priority_order",
+      "category": "recommendation_order",
+      "question": "根据统计洞察生成运营建议",
+      "agent": "report_agent",
+      "passed": true,
+      "pass_rate": 1.0,
+      "stage": "done",
+      "failure_type": "ok",
+      "reason": null,
+      "elapsed_ms": 0.25,
+      "runs": [
+        {
+          "passed": true,
+          "stage": "done",
+          "output": {
+            "summary": "针对问题「根据统计洞察生成运营建议」，系统分析了 1 条数据，发现了 2 个业务洞察，提出了 3 条运营建议。其中 1 条为高优先级建议，建议重点关注。",
+            "recommendations": [
+              {
+                "category": "data_driven",
+                "action": "关注 高优先级统计",
+                "priority": "high",
+                "basis": {
+                  "type": "statistical",
+                  "content": "高优先级统计",
+                  "importance": "high"
+                }
+              },
+              {
+                "category": "data_driven",
+                "action": "关注 中优先级统计",
+                "priority": "medium",
+                "basis": {
+                  "type": "statistical",
+                  "content": "中优先级统计",
+                  "importance": "medium"
+                }
+              },
+              {
+                "category": "general",
+                "action": "数据已获取，建议深入分析具体维度",
+                "priority": "low",
+                "basis": "数据分析完成"
+              }
+            ],
+            "formatted_output": "## 分析摘要\n\n针对问题「根据统计洞察生成运营建议」，系统分析了 1 条数据，发现了 2 个业务洞察，提出了 3 条运营建议。其中 1 条为高优先级建议，建议重点关注。\n\n## 运营建议\n\n1. 🔴 **data_driven**: 关注 高优先级统计\n2. 🟡 **data_driven**: 关注 中优先级统计\n3. 🟢 **general**: 数据已获取，建议深入分析具体维度\n\n## 关键洞察\n\n- 中优先级统计\n- 高优先级统计\n",
+            "focus_areas": [
+              "key_insight"
+            ],
+            "confidence": 0.87
+          },
+          "reason": null,
+          "failure_type": "ok",
+          "latency_ms": 0.25,
+          "tokens_used": 0,
+          "trace": [
+            "ReportAgent"
+          ],
+          "checks": [
+            {
+              "name": "runtime",
+              "category": "runtime_error",
+              "passed": true,
+              "detail": ""
+            },
+            {
+              "name": "stage",
+              "category": "stage_mismatch",
+              "passed": true,
+              "detail": "actual=done"
+            },
+            {
+              "name": "required:summary",
+              "category": "schema_missing",
+              "passed": true,
+              "detail": "字段不存在或为 null"
+            },
+            {
+              "name": "required:recommendations",
+              "category": "schema_missing",
+              "passed": true,
+              "detail": "字段不存在或为 null"
+            },
+            {
+              "name": "required:formatted_output",
+              "category": "schema_missing",
+              "passed": true,
+              "detail": "字段不存在或为 null"
+            },
+            {
+              "name": "required:focus_areas",
+              "category": "schema_missing",
+              "passed": true,
+              "detail": "字段不存在或为 null"
+            },
+            {
+              "name": "required:confidence",
+              "category": "schema_missing",
+              "passed": true,
+              "detail": "字段不存在或为 null"
+            },
+            {
+              "name": "value:recommendations.0.priority",
+              "category": "value_mismatch",
+              "passed": true,
+              "detail": "actual=high, expected=high"
+            },
+            {
+              "name": "trace",
+              "category": "trace_mismatch",
+              "passed": true,
+              "detail": "actual=['ReportAgent']"
+            },
+            {
+              "name": "min_recommendations",
+              "category": "content_missing",
+              "passed": true,
+              "detail": "actual=3"
+            },
+            {
+              "name": "priority_sorted",
+              "category": "recommendation_order",
+              "passed": true,
+              "detail": "actual=[0, 1, 2]"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "mode": "deterministic",
+  "generated_at": "2026-12-05T05:42:57.163271+00:00",
+  "metadata": {
+    "generated_at": "2026-12-05T05:42:57.163271+00:00",
+    "git": {
+      "commit": "63cee46ba5d7247c39fce80a62c6abbe20c8c1e6",
+      "branch": "main",
+      "dirty": true
+    },
+    "runtime": {
+      "python": "3.9.6",
+      "platform": "macOS-27.2.1-arm64-arm-64bit"
+    },
+    "assets": {
+      "policy_sha256": "6cca5d9b57cf88b06242c1de968d47570ae203be5e6193522583f575ff01fa54",
+      "decision_schema_sha256": "d8d1cb50d7bb7f315201ad4bcd89d0572d0e40cc5a01bc7efe95deeb477e525f",
+      "semantic_model_sha256": "2a10bb59d57819e918897fa9eb2c90e06446704a47af09ef2d405b62427d9032"
+    },
+    "database": {
+      "ads_city_day_metric": {
+        "min_dt": "2026-08-01",
+        "max_dt": "2026-10-08",
+        "rows": 3261
+      },
+      "ads_coupon_day_metric": {
+        "min_dt": "2026-08-01",
+        "max_dt": "2026-10-08",
+        "rows": 5971
+      },
+      "ads_driver_day_metric": {
+        "min_dt": "2026-08-01",
+        "max_dt": "2026-10-08",
+        "rows": 98363
+      }
+    }
+  },
+  "gate": {
+    "enabled": true,
+    "passed": true,
+    "comparisons": {
+      "pass_rate": {
+        "value": 1.0,
+        "operator": ">=",
+        "threshold": 1.0,
+        "passed": true,
+        "skipped": false
+      },
+      "case_pass_rate": {
+        "value": 1.0,
+        "operator": ">=",
+        "threshold": 1.0,
+        "passed": true,
+        "skipped": false
+      },
+      "schema_pass_rate": {
+        "value": 1.0,
+        "operator": ">=",
+        "threshold": 1.0,
+        "passed": true,
+        "skipped": false
+      },
+      "trace_pass_rate": {
+        "value": 1.0,
+        "operator": ">=",
+        "threshold": 1.0,
+        "passed": true,
+        "skipped": false
+      },
+      "error_rate": {
+        "value": 0.0,
+        "operator": "<=",
+        "threshold": 0.0,
+        "passed": true,
+        "skipped": false
+      }
+    }
+  }
+}

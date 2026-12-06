@@ -11,7 +11,7 @@ import sqlite3
 import pytest
 
 from app.db import connection as conn_mod
-from app.nlsql.sql_executor import run_sql, validate_sql
+from app.nlsql.sql_executor import SQLExecutionError, run_sql, validate_sql
 from app.nlsql.sql_guard import guard_sql
 
 
@@ -38,7 +38,10 @@ class TestGuardRejects:
         ):
             result = guard_sql(sql)
             assert result.ok is False, sql
-            assert result.reason in {"not_select", "parse_error", "forbidden_node"}, sql
+            # DML 默认以 write_disabled 拒绝；DDL 仍落 not_select / forbidden_node
+            assert result.reason in {
+                "write_disabled", "not_select", "parse_error", "forbidden_node"
+            }, sql
 
     def test_attach_and_pragma(self):
         for sql in (
@@ -115,6 +118,7 @@ class TestReadonlyExecution:
         conn.commit()
         conn.close()
         monkeypatch.setattr(conn_mod, "DB_PATH", db)
+        monkeypatch.setattr(conn_mod, "is_mysql", lambda: False)
         return db
 
     def test_select_works(self, temp_db):
@@ -141,3 +145,5 @@ class TestReadonlyExecution:
 
     def test_run_sql_rejects_dangerous_statement(self):
         assert run_sql("DROP TABLE drivers") == ([], [])
+        with pytest.raises(SQLExecutionError):
+            run_sql("DROP TABLE drivers", strict=True)

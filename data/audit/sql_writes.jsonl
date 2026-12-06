@@ -1,0 +1,6 @@
+{"timestamp": "2026-12-06T10:19:04", "actor": "anonymous", "status": "ok", "affected_rows": 0, "sql": "UPDATE ads_driver_day SET city_name = city_name WHERE 1 = 0", "detail": ""}
+{"timestamp": "2026-12-06T10:19:04", "actor": "anonymous", "status": "rejected", "affected_rows": 0, "sql": "DROP TABLE ads_driver_day", "detail": "not_select"}
+{"timestamp": "2026-12-06T10:21:19", "actor": "anonymous", "status": "ok", "affected_rows": 0, "sql": "UPDATE ads_driver_day SET city_name = city_name WHERE 1 = 0", "detail": ""}
+{"timestamp": "2026-12-06T10:21:19", "actor": "anonymous", "status": "rejected", "affected_rows": 0, "sql": "DROP TABLE ads_driver_day", "detail": "not_select"}
+{"timestamp": "2026-12-06T10:26:07", "actor": "verify", "status": "ok", "affected_rows": 0, "sql": "UPDATE ads_driver_day SET supplier = supplier WHERE dt = '2026-10-08' LIMIT 1", "detail": "", "audit_id": "ad9c421b7f9a", "statement": "update", "table": "", "snapshot_path": "/Users/sprayming/Documents/Trae-CN/temp_20261116_01/Courses/ride-nl2sql-python/data/audit/snapshots/ad9c421b7f9a.json"}
+{"timestamp": "2026-12-06T10:26:07", "actor": "verify", "status": "rollback", "affected_rows": 1, "sql": "-- rollback ad9c421b7f9a", "detail": "", "audit_id": "ad9c421b7f9a", "statement": "", "table": "ads_driver_day", "snapshot_path": ""}

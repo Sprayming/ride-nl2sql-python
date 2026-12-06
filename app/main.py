@@ -117,6 +117,12 @@ if os.path.exists(static_dir):
     app.mount("/static", StaticFiles(directory=static_dir), name="static")
 
 
+@app.get("/health", tags=["Root"])
+async def health():
+    """与 Java 版一致的存活探针；详细指标在 /api/monitoring/health。"""
+    return {"status": "ok"}
+
+
 @app.get("/", tags=["Root"])
 async def root():
     """合并首页：顶部问答搜索框 + 仪表盘（单页）"""
@@ -134,6 +140,34 @@ async def root():
         "version": "0.1.0",
         "docs": "/docs",
     }
+
+
+@app.get("/nlsql", tags=["Root"])
+async def nlsql_page():
+    """Java 风格问数工作台：语义计划 + 人工确认 + 结果下载。"""
+    from fastapi.responses import FileResponse
+
+    static_file = os.path.join(os.path.dirname(__file__), "static", "nlsql.html")
+    if os.path.exists(static_file):
+        return FileResponse(
+            static_file,
+            headers={"Cache-Control": "no-cache, no-store, must-revalidate"},
+        )
+    return {"message": "nlsql.html not found"}
+
+
+@app.get("/analysis", tags=["Root"])
+async def analysis_page():
+    """AnalysisAgent + ReportAgent 分析与报告工作台。"""
+    from fastapi.responses import FileResponse
+
+    static_file = os.path.join(os.path.dirname(__file__), "static", "analysis.html")
+    if os.path.exists(static_file):
+        return FileResponse(
+            static_file,
+            headers={"Cache-Control": "no-cache, no-store, must-revalidate"},
+        )
+    return {"message": "analysis.html not found"}
 
 
 @app.get("/dashboard", tags=["Root"])

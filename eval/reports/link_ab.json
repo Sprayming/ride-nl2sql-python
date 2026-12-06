@@ -1,0 +1,529 @@
+{
+  "run_id": "8014b610b3634fa7acfa7db0520e01e8",
+  "generated_at": "2026-12-05T23:00:19",
+  "dataset": {
+    "name": "link_ab",
+    "version": "v1",
+    "cases": 3,
+    "path": "/Users/sprayming/Documents/Trae-CN/temp_20261116_01/Courses/ride-nl2sql-python/eval/datasets/link_ab.json"
+  },
+  "repeat": 1,
+  "agents": {
+    "single_agent": {
+      "cases": 3,
+      "passed": 3,
+      "pass_rate": 1.0,
+      "avg_latency_ms": 51395.29,
+      "p50_latency_ms": 38793.88,
+      "p95_latency_ms": 81739.11,
+      "avg_tokens": 4339.7,
+      "total_tokens": 13019
+    },
+    "multi_agent": {
+      "cases": 3,
+      "passed": 3,
+      "pass_rate": 1.0,
+      "avg_latency_ms": 8879.73,
+      "p50_latency_ms": 8675.07,
+      "p95_latency_ms": 11595.07,
+      "avg_tokens": 1580,
+      "total_tokens": 4740
+    },
+    "sql_agent": {
+      "cases": 3,
+      "passed": 3,
+      "pass_rate": 1.0,
+      "avg_latency_ms": 5008.9,
+      "p50_latency_ms": 3419.71,
+      "p95_latency_ms": 9720.99,
+      "avg_tokens": 1154.7,
+      "total_tokens": 3464
+    }
+  },
+  "winner": {
+    "best_pass_rate": 1.0,
+    "best_accuracy": [
+      "single_agent",
+      "multi_agent",
+      "sql_agent"
+    ],
+    "fastest": "sql_agent",
+    "cheapest": "sql_agent"
+  },
+  "cases": [
+    {
+      "case_id": "ab_gmv_2026_09",
+      "question": "2026年9月成交额是多少",
+      "expected": 16655291.84,
+      "results": {
+        "single_agent": {
+          "passed": true,
+          "pass_rate": 1.0,
+          "latency_ms": 38793.88,
+          "tokens_used": 3346,
+          "value": 16655291.84,
+          "stage": "done",
+          "error": null,
+          "sql": "SELECT     ROUND(SUM(gmv), 2) AS `成交额` FROM ads_city_day_metric WHERE dt >= '2026-09-01'   AND dt <= '2026-09-30'",
+          "runs": [
+            {
+              "passed": true,
+              "stage": "done",
+              "error": null,
+              "latency_ms": 38793.88,
+              "tokens_used": 3346,
+              "value": 16655291.84,
+              "rows": 1,
+              "sql": "SELECT     ROUND(SUM(gmv), 2) AS `成交额` FROM ads_city_day_metric WHERE dt >= '2026-09-01'   AND dt <= '2026-09-30'",
+              "steps": [
+                {
+                  "name": "validate_question",
+                  "status": "ok",
+                  "duration_ms": 0.31,
+                  "tokens": 0,
+                  "error": ""
+                },
+                {
+                  "name": "generate_sql",
+                  "status": "ok",
+                  "duration_ms": 2373.16,
+                  "tokens": 973,
+                  "error": ""
+                },
+                {
+                  "name": "execute_sql",
+                  "status": "ok",
+                  "duration_ms": 51.29,
+                  "tokens": 0,
+                  "error": ""
+                },
+                {
+                  "name": "interpret",
+                  "status": "ok",
+                  "duration_ms": 15308.18,
+                  "tokens": 1060,
+                  "error": ""
+                },
+                {
+                  "name": "recommend",
+                  "status": "ok",
+                  "duration_ms": 20320.73,
+                  "tokens": 1313,
+                  "error": ""
+                }
+              ]
+            }
+          ]
+        },
+        "multi_agent": {
+          "passed": true,
+          "pass_rate": 1.0,
+          "latency_ms": 11595.07,
+          "tokens_used": 1426,
+          "value": 16655291.84,
+          "stage": "done",
+          "error": null,
+          "sql": "SELECT     ROUND(SUM(gmv), 2) AS `成交额` FROM ads_city_day_metric WHERE dt >= '2026-09-01'   AND dt <= '2026-09-30'",
+          "runs": [
+            {
+              "passed": true,
+              "stage": "done",
+              "error": null,
+              "latency_ms": 11595.07,
+              "tokens_used": 1426,
+              "value": 16655291.84,
+              "rows": 1,
+              "sql": "SELECT     ROUND(SUM(gmv), 2) AS `成交额` FROM ads_city_day_metric WHERE dt >= '2026-09-01'   AND dt <= '2026-09-30'",
+              "steps": [
+                {
+                  "name": "sql_agent",
+                  "status": "ok",
+                  "duration_ms": 7940.62,
+                  "error": ""
+                },
+                {
+                  "name": "analysis_agent",
+                  "status": "ok",
+                  "duration_ms": 3650.37,
+                  "error": ""
+                },
+                {
+                  "name": "report_agent",
+                  "status": "ok",
+                  "duration_ms": 0.03,
+                  "error": ""
+                }
+              ]
+            }
+          ]
+        },
+        "sql_agent": {
+          "passed": true,
+          "pass_rate": 1.0,
+          "latency_ms": 3419.71,
+          "tokens_used": 990,
+          "value": 16655291.84,
+          "stage": "done",
+          "error": null,
+          "sql": "SELECT     ROUND(SUM(gmv), 2) AS `成交额` FROM ads_city_day_metric WHERE dt >= '2026-09-01'   AND dt <= '2026-09-30'",
+          "runs": [
+            {
+              "passed": true,
+              "stage": "done",
+              "error": null,
+              "latency_ms": 3419.71,
+              "tokens_used": 990,
+              "value": 16655291.84,
+              "rows": 1,
+              "sql": "SELECT     ROUND(SUM(gmv), 2) AS `成交额` FROM ads_city_day_metric WHERE dt >= '2026-09-01'   AND dt <= '2026-09-30'",
+              "steps": [
+                {
+                  "name": "validate_question",
+                  "status": "ok",
+                  "duration_ms": 0.02,
+                  "error": ""
+                },
+                {
+                  "name": "analyze_strategy",
+                  "status": "ok",
+                  "duration_ms": 0.0,
+                  "error": ""
+                },
+                {
+                  "name": "generate_sql",
+                  "status": "ok",
+                  "duration_ms": 3405.57,
+                  "error": ""
+                },
+                {
+                  "name": "execute_sql",
+                  "status": "ok",
+                  "duration_ms": 13.61,
+                  "error": ""
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "case_id": "ab_orders_2026_09",
+      "question": "2026年9月完单量是多少",
+      "expected": 1239320.0,
+      "results": {
+        "single_agent": {
+          "passed": true,
+          "pass_rate": 1.0,
+          "latency_ms": 33652.88,
+          "tokens_used": 2938,
+          "value": 1239320.0,
+          "stage": "done",
+          "error": null,
+          "sql": "SELECT ROUND(SUM(order_count), 2) AS `完单量` FROM ads_city_day_metric WHERE dt >= '2026-09-01' AND dt <= '2026-09-30'",
+          "runs": [
+            {
+              "passed": true,
+              "stage": "done",
+              "error": null,
+              "latency_ms": 33652.88,
+              "tokens_used": 2938,
+              "value": 1239320.0,
+              "rows": 1,
+              "sql": "SELECT ROUND(SUM(order_count), 2) AS `完单量` FROM ads_city_day_metric WHERE dt >= '2026-09-01' AND dt <= '2026-09-30'",
+              "steps": [
+                {
+                  "name": "validate_question",
+                  "status": "ok",
+                  "duration_ms": 0.02,
+                  "tokens": 0,
+                  "error": ""
+                },
+                {
+                  "name": "generate_sql",
+                  "status": "ok",
+                  "duration_ms": 2865.27,
+                  "tokens": 1015,
+                  "error": ""
+                },
+                {
+                  "name": "execute_sql",
+                  "status": "ok",
+                  "duration_ms": 15.38,
+                  "tokens": 0,
+                  "error": ""
+                },
+                {
+                  "name": "interpret",
+                  "status": "ok",
+                  "duration_ms": 11237.6,
+                  "tokens": 799,
+                  "error": ""
+                },
+                {
+                  "name": "recommend",
+                  "status": "ok",
+                  "duration_ms": 19534.14,
+                  "tokens": 1124,
+                  "error": ""
+                }
+              ]
+            }
+          ]
+        },
+        "multi_agent": {
+          "passed": true,
+          "pass_rate": 1.0,
+          "latency_ms": 6369.06,
+          "tokens_used": 1511,
+          "value": 1239320.0,
+          "stage": "done",
+          "error": null,
+          "sql": "SELECT ROUND(SUM(order_count), 2) AS `完单量` FROM ads_city_day_metric WHERE dt >= '2026-09-01'   AND dt < '2026-10-01'",
+          "runs": [
+            {
+              "passed": true,
+              "stage": "done",
+              "error": null,
+              "latency_ms": 6369.06,
+              "tokens_used": 1511,
+              "value": 1239320.0,
+              "rows": 1,
+              "sql": "SELECT ROUND(SUM(order_count), 2) AS `完单量` FROM ads_city_day_metric WHERE dt >= '2026-09-01'   AND dt < '2026-10-01'",
+              "steps": [
+                {
+                  "name": "sql_agent",
+                  "status": "ok",
+                  "duration_ms": 4490.04,
+                  "error": ""
+                },
+                {
+                  "name": "analysis_agent",
+                  "status": "ok",
+                  "duration_ms": 1877.4,
+                  "error": ""
+                },
+                {
+                  "name": "report_agent",
+                  "status": "ok",
+                  "duration_ms": 0.02,
+                  "error": ""
+                }
+              ]
+            }
+          ]
+        },
+        "sql_agent": {
+          "passed": true,
+          "pass_rate": 1.0,
+          "latency_ms": 1886.01,
+          "tokens_used": 972,
+          "value": 1239320.0,
+          "stage": "done",
+          "error": null,
+          "sql": "SELECT     ROUND(SUM(order_count), 2) AS `2026年9月完单量` FROM ads_city_day_metric WHERE dt >= '2026-09-01'   AND dt <= '2026-09-30'",
+          "runs": [
+            {
+              "passed": true,
+              "stage": "done",
+              "error": null,
+              "latency_ms": 1886.01,
+              "tokens_used": 972,
+              "value": 1239320.0,
+              "rows": 1,
+              "sql": "SELECT     ROUND(SUM(order_count), 2) AS `2026年9月完单量` FROM ads_city_day_metric WHERE dt >= '2026-09-01'   AND dt <= '2026-09-30'",
+              "steps": [
+                {
+                  "name": "validate_question",
+                  "status": "ok",
+                  "duration_ms": 0.02,
+                  "error": ""
+                },
+                {
+                  "name": "analyze_strategy",
+                  "status": "ok",
+                  "duration_ms": 0.0,
+                  "error": ""
+                },
+                {
+                  "name": "generate_sql",
+                  "status": "ok",
+                  "duration_ms": 1869.63,
+                  "error": ""
+                },
+                {
+                  "name": "execute_sql",
+                  "status": "ok",
+                  "duration_ms": 15.84,
+                  "error": ""
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "case_id": "ab_redemption_rate_2026_09",
+      "question": "2026年9月卡券核销率是多少",
+      "expected": 1.1199,
+      "results": {
+        "single_agent": {
+          "passed": true,
+          "pass_rate": 1.0,
+          "latency_ms": 81739.11,
+          "tokens_used": 6735,
+          "value": 111.99,
+          "stage": "done",
+          "error": null,
+          "sql": "SELECT     ROUND(SUM(coupon_used) / NULLIF(SUM(coupon_issued), 0) * 100, 2) AS `核销率百分比`,     SUM(coupon_issued)                AS `购卡人数`,     SUM(coupon_used)                  AS `核销人数`,     ROUND(SUM(sale_revenue), 2)       AS `售卡收入`,     ROUND(SUM(subsidy), 2)            AS `补贴金额` FROM ads_coupon_day_metric WHERE dt >= '2026-09-01'   AND dt <= '2026-09-30'",
+          "runs": [
+            {
+              "passed": true,
+              "stage": "done",
+              "error": null,
+              "latency_ms": 81739.11,
+              "tokens_used": 6735,
+              "value": 111.99,
+              "rows": 1,
+              "sql": "SELECT     ROUND(SUM(coupon_used) / NULLIF(SUM(coupon_issued), 0) * 100, 2) AS `核销率百分比`,     SUM(coupon_issued)                AS `购卡人数`,     SUM(coupon_used)                  AS `核销人数`,     ROUND(SUM(sale_revenue), 2)       AS `售卡收入`,     ROUND(SUM(subsidy), 2)            AS `补贴金额` FROM ads_coupon_day_metric WHERE dt >= '2026-09-01'   AND dt <= '2026-09-30'",
+              "steps": [
+                {
+                  "name": "validate_question",
+                  "status": "ok",
+                  "duration_ms": 0.02,
+                  "tokens": 0,
+                  "error": ""
+                },
+                {
+                  "name": "generate_sql",
+                  "status": "ok",
+                  "duration_ms": 8730.35,
+                  "tokens": 1519,
+                  "error": ""
+                },
+                {
+                  "name": "execute_sql",
+                  "status": "ok",
+                  "duration_ms": 17.48,
+                  "tokens": 0,
+                  "error": ""
+                },
+                {
+                  "name": "interpret",
+                  "status": "ok",
+                  "duration_ms": 20765.06,
+                  "tokens": 1540,
+                  "error": ""
+                },
+                {
+                  "name": "recommend",
+                  "status": "ok",
+                  "duration_ms": 52225.55,
+                  "tokens": 3676,
+                  "error": ""
+                }
+              ]
+            }
+          ]
+        },
+        "multi_agent": {
+          "passed": true,
+          "pass_rate": 1.0,
+          "latency_ms": 8675.07,
+          "tokens_used": 1803,
+          "value": 111.99,
+          "stage": "done",
+          "error": null,
+          "sql": "SELECT     ROUND(SUM(coupon_used) / NULLIF(SUM(coupon_issued), 0) * 100, 2) AS `卡券核销率百分比`,     SUM(coupon_issued) AS `购卡人数`,     SUM(coupon_used)   AS `核销人数` FROM ads_coupon_day_metric WHERE dt >= '2026-09-01'   AND dt <= '2026-09-30' LIMIT 1000;",
+          "runs": [
+            {
+              "passed": true,
+              "stage": "done",
+              "error": null,
+              "latency_ms": 8675.07,
+              "tokens_used": 1803,
+              "value": 111.99,
+              "rows": 1,
+              "sql": "SELECT     ROUND(SUM(coupon_used) / NULLIF(SUM(coupon_issued), 0) * 100, 2) AS `卡券核销率百分比`,     SUM(coupon_issued) AS `购卡人数`,     SUM(coupon_used)   AS `核销人数` FROM ads_coupon_day_metric WHERE dt >= '2026-09-01'   AND dt <= '2026-09-30' LIMIT 1000;",
+              "steps": [
+                {
+                  "name": "sql_agent",
+                  "status": "ok",
+                  "duration_ms": 3433.19,
+                  "error": ""
+                },
+                {
+                  "name": "analysis_agent",
+                  "status": "ok",
+                  "duration_ms": 5239.06,
+                  "error": ""
+                },
+                {
+                  "name": "report_agent",
+                  "status": "ok",
+                  "duration_ms": 0.02,
+                  "error": ""
+                }
+              ]
+            }
+          ]
+        },
+        "sql_agent": {
+          "passed": true,
+          "pass_rate": 1.0,
+          "latency_ms": 9720.99,
+          "tokens_used": 1502,
+          "value": 111.99,
+          "stage": "done",
+          "error": null,
+          "sql": "SELECT   IFNULL(coupon_type, '合计')                              AS `券类型`,   ROUND(SUM(coupon_issued), 0)                             AS `购卡人数`,   ROUND(SUM(coupon_used), 0)                               AS `核销人数`,   ROUND(SUM(redeem_orders), 0)                             AS `核销订单数`,   ROUND(SUM(sale_revenue), 2)                              AS `售卡收入`,   ROUND(SUM(coupon_used) / NULLIF(SUM(coupon_issued), 0) * 100, 2) AS `核销率百分比` FROM ads_coupon_day_metric WHERE dt BETWEEN '2026-09-01' AND '2026",
+          "runs": [
+            {
+              "passed": true,
+              "stage": "done",
+              "error": null,
+              "latency_ms": 9720.99,
+              "tokens_used": 1502,
+              "value": 111.99,
+              "rows": 6,
+              "sql": "SELECT   IFNULL(coupon_type, '合计')                              AS `券类型`,   ROUND(SUM(coupon_issued), 0)                             AS `购卡人数`,   ROUND(SUM(coupon_used), 0)                               AS `核销人数`,   ROUND(SUM(redeem_orders), 0)                             AS `核销订单数`,   ROUND(SUM(sale_revenue), 2)                              AS `售卡收入`,   ROUND(SUM(coupon_used) / NULLIF(SUM(coupon_issued), 0) * 100, 2) AS `核销率百分比` FROM ads_coupon_day_metric WHERE dt BETWEEN '2026-09-01' AND '2026",
+              "steps": [
+                {
+                  "name": "validate_question",
+                  "status": "ok",
+                  "duration_ms": 0.02,
+                  "error": ""
+                },
+                {
+                  "name": "analyze_strategy",
+                  "status": "ok",
+                  "duration_ms": 0.01,
+                  "error": ""
+                },
+                {
+                  "name": "generate_sql",
+                  "status": "ok",
+                  "duration_ms": 9692.56,
+                  "error": ""
+                },
+                {
+                  "name": "optimize_sql",
+                  "status": "ok",
+                  "duration_ms": 0.01,
+                  "error": ""
+                },
+                {
+                  "name": "execute_sql",
+                  "status": "ok",
+                  "duration_ms": 27.58,
+                  "error": ""
+                }
+              ]
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

@@ -30,6 +30,7 @@ class Catalog:
     metrics: Dict[str, Dict[str, Any]]
     ambiguous_terms: Dict[str, str]
     dimension_definitions: Dict[str, str]
+    data_range: Dict[str, str]
 
     @classmethod
     def load(cls, path: Path | None = None) -> "Catalog":
@@ -40,6 +41,7 @@ class Catalog:
             metrics=payload.get("metrics", {}),
             ambiguous_terms=payload.get("ambiguousTerms", {}),
             dimension_definitions=payload.get("dimensionDefinitions", {}),
+            data_range=payload.get("dataRange", {}),
         )
 
     def read_catalog(self) -> str:
@@ -56,6 +58,7 @@ class Catalog:
                 "description": metric.get("description"),
                 "dimensions": sorted(metric.get("dimensions", [])),
                 "tables": sorted(metric.get("tables", [])),
+                "dimensionTables": metric.get("dimensionTables", {}),
                 "format": metric.get("format"),
             }
         return json.dumps(
@@ -65,6 +68,7 @@ class Catalog:
                 "metrics": definitions,
                 "ambiguousTerms": self.ambiguous_terms,
                 "dimensionDefinitions": self.dimension_definitions,
+                "dataRange": self.data_range,
             },
             ensure_ascii=False,
             indent=2,

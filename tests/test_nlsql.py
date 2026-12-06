@@ -44,7 +44,7 @@ class TestSQLGenerator:
         # 测试返回的是字符串
         assert isinstance(schema, str)
         # 测试包含表信息
-        assert "drivers" in schema or "coupon_types" in schema
+        assert "drivers" in schema or "coupon_types" in schema or "ads_city_day_metric" in schema
 
 class TestSQLValidator:
     """测试SQL验证器"""

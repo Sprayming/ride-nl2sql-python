@@ -17,18 +17,23 @@
           "properties": {
             "metric": {
               "type": ["string", "null"],
-              "enum": ["gmv", "order_count", "avg_order_amount", "coupon_issued", "coupon_used", "redemption_rate", "active_drivers", null]
+              "enum": ["gmv", "order_count", "avg_order_amount", "cancel_rate", "coupon_issued", "coupon_used", "redemption_rate", "active_drivers", null]
             },
             "start": { "type": ["string", "null"] },
             "end": { "type": ["string", "null"] },
-            "dimension": {
-              "type": "string",
-              "enum": ["none", "day", "month", "city", "coupon_type", "driver_level"]
+            "dimensions": {
+              "type": "array",
+              "maxItems": 2,
+              "items": { "type": "string", "enum": ["none", "day", "month", "city", "coupon_type", "driver_level"] }
             },
             "city": { "type": ["string", "null"] },
+            "cities": {
+              "type": ["array", "null"],
+              "items": { "type": "string" }
+            },
             "end_inclusive": { "type": "boolean" }
           },
-          "required": ["metric", "start", "end", "dimension", "city", "end_inclusive"],
+          "required": ["metric", "start", "end", "dimensions", "city", "cities", "end_inclusive"],
           "additionalProperties": false
         },
         { "type": "null" }

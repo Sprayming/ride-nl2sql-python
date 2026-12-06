@@ -1,367 +1,471 @@
 #!/usr/bin/env python3
-"""
-网约车运营 NL2SQL 评测脚本
+"""网约车 NL2SQL 评测（MySQL 数仓版）。
 
-功能：
-  1. 用可复现随机种子生成一个独立的评测数据库（不污染 data/ride_hailing.db）
-  2. 逐条执行 evaluation_set.json 中的 gold SQL，校验其可执行且返回合理结果
-  3. （可选）传入 --with-llm 时，调用真实 NL2SQL 管线生成 SQL，
-     用 execution accuracy（执行结果集合相等）对比 gold SQL，量化准确率
+能力：
+- gold SQL 校验 + 固定结果 hash，检测数据漂移；
+- 语义层覆盖率 / 准确率；
+- `--with-llm` 真实工作流评测，支持重复运行和阶段准确率；
+- baseline 回归门禁、失败分类、运行元数据、HTML 看板。
 
-用法：
-  # 仅校验评测集 gold SQL 本身是否正确（无需 LLM key）
-  python eval/nl2sql/run_eval.py --seed 42 --drivers 60 --orders 800 --coupons 400
-
-  # 跑真实 NL2SQL 准确率（需要在 .env 中配置 LLM_API_KEY）
-  python eval/nl2sql/run_eval.py --with-llm --seed 42 --drivers 60 --orders 800 --coupons 400
+用法（项目根目录）：
+    ./.venv/bin/python eval/nl2sql/run_eval.py
+    ./.venv/bin/python eval/nl2sql/run_eval.py --with-llm --repeat 3
+    ./.venv/bin/python eval/nl2sql/run_eval.py --with-llm --enforce
 """
 
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
-import sqlite3
+import statistics
 import sys
-from datetime import datetime
+import time
+import uuid
 from pathlib import Path
 
-# 将项目根加入 sys.path，便于导入 scripts / app 包
 ROOT = Path(__file__).resolve().parent.parent.parent
+HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(HERE))
 
-import scripts.generate_data as gen  # noqa: E402
+from app.config import settings  # noqa: E402
+from app.db.connection import execute_warehouse_sql  # noqa: E402
+from app.nlsql.semantic.compiler import compile_plan  # noqa: E402
+from app.nlsql.semantic.types import Plan  # noqa: E402
+
+from dataset import case_turns, load_dataset  # noqa: E402
+from metadata import collect_metadata  # noqa: E402
+from metrics import (  # noqa: E402
+    accepted_stages,
+    classify_failure,
+    digest,
+    gold_result_ok,
+    normalize as _normalize,
+    summarize_failures,
+)
+from render_dashboard import render_dashboard  # noqa: E402
+
+DATASET = HERE / "evaluation_set.json"
+BASELINE = HERE / "baseline.json"
+MAX_STEPS = 8
 
 
-def build_eval_db(
-    db_path: Path,
-    seed: int | None,
-    drivers: int,
-    orders: int,
-    coupons: int,
-    reference_time: str,
-) -> None:
-    """用固定随机种子和参考时间生成独立评测库。
+def run_sql(sql: str) -> tuple[list[list], list[str]]:
+    return execute_warehouse_sql(sql, (), max_rows=1000)
 
-    只冻结数据生成器里的时钟，不改业务库生成脚本；gold SQL 使用同一参考时间，
-    因此换日期、换机器重跑仍得到相同数据与相对时间窗口。
-    """
-    frozen = datetime.strptime(reference_time, "%Y-%m-%d %H:%M:%S")
 
-    class FrozenDateTime(datetime):
-        @classmethod
-        def now(cls, tz=None):
-            return frozen if tz is None else frozen.replace(tzinfo=tz)
+def _resume_and_continue(graph, cfg, payload: dict) -> None:
+    """resume 一次；如果停在 gate（approved/pending），再继续执行重活。"""
+    from langgraph.types import Command
 
-    conn = sqlite3.connect(str(db_path))
-    original_datetime = gen.datetime
-    gen.datetime = FrozenDateTime
-    try:
-        drop = (
-            "DROP TABLE IF EXISTS drivers; "
-            "DROP TABLE IF EXISTS coupon_types; "
-            "DROP TABLE IF EXISTS coupons; "
-            "DROP TABLE IF EXISTS orders; "
-            "DROP TABLE IF EXISTS redemptions;"
+    from app.nlsql.semantic.types import Session
+
+    graph.invoke(Command(resume=payload), cfg)
+    state = Session.model_validate(graph.get_state(cfg).values["session"])
+    if state.stage in ("approved", "pending"):
+        graph.invoke(Command(resume={"continue": True}), cfg)
+
+
+def _clarify_payload(case: dict, session) -> dict | None:
+    plan = case.get("expected_plan") or {}
+    missing = set(session.decision.missing_fields if session.decision else [])
+    choice = {}
+    if "metric" in missing and plan.get("metric"):
+        choice["metric"] = plan["metric"]
+    if "date" in missing and plan.get("start") and plan.get("end"):
+        choice["start"] = plan["start"]
+        choice["end"] = plan["end"]
+    if choice:
+        return {"action": "choice", "choice": choice}
+    if "dimension" in missing:
+        dimensions = plan.get("dimensions") or []
+        text = (
+            "请按 " + "、".join(dimensions) + " 分组统计。"
+            if dimensions
+            else "不需要按城市或其他维度拆分，请直接汇总。"
         )
-        conn.executescript(drop)
-        schema = (ROOT / "data" / "schema_sqlite.sql").read_text(encoding="utf-8")
-        conn.executescript(schema)
-
-        if seed is not None:
-            gen.random.seed(seed)
-
-        drivers_list = gen.generate_drivers(conn, drivers)
-        gen.generate_coupon_types(conn)
-        coupons_list = gen.generate_coupons(conn, coupons, drivers)
-        orders_list = gen.generate_orders(conn, orders, drivers_list)
-        gen.generate_redemptions(conn, coupons_list, orders_list)
-    finally:
-        gen.datetime = original_datetime
-        conn.close()
+        return {"action": "message", "text": text}
+    return None
 
 
-def run_sql(db_path: Path, sql: str):
-    """执行 SQL，返回 (rows, columns)。出错返回 ([], [])。"""
-    try:
-        conn = sqlite3.connect(str(db_path))
-        conn.row_factory = sqlite3.Row
-        cur = conn.execute(sql)
-        cols = [d[0] for d in cur.description] if cur.description else []
-        rows = [dict(r) for r in cur.fetchall()]
-        conn.close()
-        return rows, cols
-    except Exception as e:  # noqa: BLE001
-        return [], [f"ERROR: {e}"]
+def _stage_and_rows(graph, cfg):
+    from app.nlsql.semantic.types import Session
+
+    state = Session.model_validate(graph.get_state(cfg).values["session"])
+    return state.stage, state.rows, state.reason, list(state.node_trace)
 
 
-def result_signature(rows):
-    """将结果集转为可比较的签名（忽略行顺序与列名，仅比数据值）。"""
-    return sorted(tuple(r.values()) for r in rows)
+def run_llm_case(case: dict) -> tuple[str, list[list], str, list[dict]]:
+    """进程内跑一次真实语义工作流，支持多轮与负例。"""
+    from app.nlsql.semantic import workflow
+    from app.nlsql.semantic.types import Session
+
+    turns = case_turns(case)
+    graph = workflow.build_graph()
+    session = Session(id=uuid.uuid4().hex, messages=[turns[0]])
+    cfg = {"configurable": {"thread_id": session.id}}
+    graph.invoke({"session": session.model_dump()}, cfg)
+    stage, rows, reason, steps = _stage_and_rows(graph, cfg)
+
+    # 负例只看第一轮是否按预期澄清/拒绝，不替用户补答案
+    if case.get("expect_stage", "done") != "done":
+        return stage, rows, reason, steps
+
+    # 多轮：后续消息作为改口重新规划
+    for text in turns[1:]:
+        if stage not in ("confirm", "clarify"):
+            break
+        _resume_and_continue(graph, cfg, {"action": "message", "text": text})
+        stage, rows, reason, steps = _stage_and_rows(graph, cfg)
+
+    for _ in range(MAX_STEPS):
+        if stage == "confirm":
+            _resume_and_continue(graph, cfg, {"action": "confirm"})
+        elif stage == "clarify":
+            payload = _clarify_payload(case, Session.model_validate(graph.get_state(cfg).values["session"]))
+            if payload is None:
+                return stage, rows, reason, steps
+            _resume_and_continue(graph, cfg, payload)
+        else:
+            return stage, rows, reason, steps
+        stage, rows, reason, steps = _stage_and_rows(graph, cfg)
+
+    return stage, rows, reason, steps
 
 
-def validate_expect(case: dict, rows, cols) -> bool:
-    """根据 expect 字段校验结果形态是否合理。"""
-    expect = case.get("expect", "multi_row")
-    if len(rows) == 0:
-        return False
-    if expect == "scalar":
-        return len(rows) == 1 and len(cols) == 1
-    return True  # multi_row: 至少一行即可
-
-
-def dataset_fingerprint(path: Path) -> str:
-    """评测集内容指纹，用于判断两次运行是否可比。"""
-    return hashlib.sha256(path.read_bytes()).hexdigest()[:12]
-
-
-def normalize_rows(rows) -> list:
-    """把结果行转成可比较的形态：浮点保留 3 位，忽略行序。"""
-    normalized = []
-    for row in rows:
-        values = row.values() if isinstance(row, dict) else row
-        normalized.append(tuple(
-            round(value, 3) if isinstance(value, float) else value for value in values
-        ))
-    return sorted(normalized, key=repr)
-
-
-def evaluate_semantic_layer(cases: list, db_path: Path) -> list:
-    """逐条编译语义层计划，与 gold 结果比对。
-
-    这一层不调用模型，衡量的是「目录能否表达这道题」以及「口径是否与 gold 一致」。
-    与 gold 不一致时保留两边的值，用于区分实现缺陷与口径分歧。
-    """
-    from app.nlsql.semantic import compiler
-    from app.nlsql.semantic import executor as semantic_executor
-    from app.nlsql.semantic.types import Plan
-
-    print("=" * 64)
-    print("语义层覆盖评估（编译预期计划，不调模型）")
+def _gold_data(cases: list[dict]) -> tuple[dict, list[dict]]:
+    gold_rows: dict[str, list[list]] = {}
     records = []
     for case in cases:
-        route = case.get("route", "freeform")
-        record = {"case_id": case["id"], "route": route, "hit": False,
-                  "expect": case.get("semantic_expect", "match"),
-                  "note": case.get("semantic_note", "")}
-        if route != "semantic" or not case.get("expected_plan"):
-            records.append(record)
+        if case.get("expect_stage", "done") != "done":
             continue
-
-        gold_rows, _ = run_sql(db_path, case["gold_sql"])
+        case_id = case["case_id"]
         try:
-            sql = compiler.compile_plan(Plan(**case["expected_plan"]))
-            rows, columns = semantic_executor.execute(sql.text, sql.params, db_path=db_path)
-        except Exception as exc:  # noqa: BLE001 —— 编译或执行失败都算未覆盖
-            record["error"] = str(exc)
-            records.append(record)
-            print(f"  [ERR ] {case['id']}: {exc}")
+            rows, _ = run_sql(case["gold_sql"])
+            ok, failure = gold_result_ok(case, rows)
+            gold_rows[case_id] = rows
+            records.append({
+                "case_id": case_id,
+                "category": case.get("category"),
+                "question": case.get("question"),
+                "passed": ok,
+                "stage": None,
+                "failure_type": failure,
+                "reason": None if ok else failure,
+                "rows": len(rows),
+                "gold_rows": len(rows),
+                "gold_sha256": digest(rows),
+            })
+        except Exception as exc:  # noqa: BLE001 —— 单题 gold 失败不中断整轮
+            records.append({
+                "case_id": case_id,
+                "category": case.get("category"),
+                "question": case.get("question"),
+                "passed": False,
+                "stage": None,
+                "failure_type": "gold_sql_error",
+                "reason": str(exc),
+                "rows": 0,
+                "gold_rows": 0,
+            })
+    return gold_rows, records
+
+
+def _semantic_data(cases: list[dict], gold_rows: dict) -> list[dict]:
+    records = []
+    for case in cases:
+        if case.get("expect_stage", "done") != "done" or not case.get("expected_plan"):
             continue
-
-        record["hit"] = normalize_rows(gold_rows) == normalize_rows(rows)
-        record["semantic_rows"] = rows
-        record["gold_rows"] = [[value for value in row.values()] for row in gold_rows]
-        records.append(record)
-
-        mark = "HIT " if record["hit"] else "GAP "
-        print(f"  [{mark}] {case['id']}: {case['question']}")
-        if not record["hit"]:
-            print(f"         gold = {record['gold_rows'][:3]}")
-            print(f"         sema = {rows[:3]}")
-            if record["note"]:
-                print(f"         说明 = {record['note']}")
-
-    total = len(cases)
-    semantic_total = sum(1 for item in records if item["route"] == "semantic")
-    same_scale = [item for item in records if item["route"] == "semantic" and item["expect"] == "match"]
-    gaps = [item for item in records if item["route"] == "semantic" and item["expect"] == "definition_gap"]
-    hits = sum(1 for item in same_scale if item["hit"])
-    print("-" * 64)
-    print(f"语义层可表达: {semantic_total}/{total} = {semantic_total / total * 100:.1f}%")
-    if same_scale:
-        print(f"口径一致子集命中: {hits}/{len(same_scale)} = {hits / len(same_scale) * 100:.1f}%")
-    if gaps:
-        matched = sum(1 for item in gaps if item["hit"])
-        print(f"口径/形态分歧子集: {len(gaps)} 条（其中 {matched} 条数值恰好相同）")
-    unexpected = [item["case_id"] for item in same_scale if not item["hit"]]
-    if unexpected:
-        print(f"[WARN] 口径一致却未命中，需排查: {unexpected}")
-    print(f"需自由 SQL: {total - semantic_total}/{total}")
+        case_id = case["case_id"]
+        expected = gold_rows.get(case_id)
+        if expected is None:
+            records.append({"case_id": case_id, "compiled": False, "hit": False, "error": "gold missing"})
+            continue
+        try:
+            sql = compile_plan(Plan(**case["expected_plan"]))
+            rows, _ = execute_warehouse_sql(sql.text, sql.params, max_rows=1000)
+        except Exception as exc:  # noqa: BLE001
+            records.append({
+                "case_id": case_id,
+                "compiled": False,
+                "hit": False,
+                "error": str(exc),
+                "failure_type": "semantic_compile",
+            })
+            continue
+        hit = _normalize(rows) == _normalize(expected)
+        records.append({
+            "case_id": case_id,
+            "compiled": True,
+            "hit": hit,
+            "error": None if hit else "semantic rows mismatch",
+            "failure_type": "ok" if hit else "semantic_mismatch",
+        })
     return records
 
 
-def write_report(path: Path, payload: dict) -> None:
-    """写出机器可读报告，供 evalhub 等下游消费。"""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+def _evaluate_llm(case: dict, gold: list[list] | None, repeat: int) -> dict:
+    expected_stage = case.get("expect_stage", "done")
+    accepted = accepted_stages(case)
+    from app import llm_usage
 
+    runs = []
+    for _ in range(repeat):
+        started = time.perf_counter()
+        llm_usage.reset()
+        try:
+            stage, rows, reason, steps = run_llm_case(case)
+        except Exception as exc:  # noqa: BLE001 —— 网络/模型异常也计入失败
+            stage, rows, reason, steps = "error", [], str(exc), []
+        usage = llm_usage.summary()
+        elapsed = round((time.perf_counter() - started) * 1000, 1)
 
-def main():
-    parser = argparse.ArgumentParser(description="网约车 NL2SQL 评测")
-    parser.add_argument("--eval-file", default=str(ROOT / "eval" / "nl2sql" / "evaluation_set.json"))
-    parser.add_argument("--db", default=str(ROOT / "data" / "eval_nl2sql.db"))
-    parser.add_argument("--seed", type=int, default=42)
-    parser.add_argument("--drivers", type=int, default=60)
-    parser.add_argument("--orders", type=int, default=800)
-    parser.add_argument("--coupons", type=int, default=400)
-    parser.add_argument("--with-llm", action="store_true", help="调用真实 NL2SQL 管线计算准确率（需 LLM_API_KEY）")
-    parser.add_argument("--json-out", default=None, help="写出机器可读报告的路径（供 evalhub 消费）")
-    args = parser.parse_args()
+        if expected_stage == "done":
+            result_match = (
+                stage == "done"
+                and gold is not None
+                and _normalize(rows) == _normalize(gold)
+            )
+            passed = result_match
+        else:
+            result_match = None
+            passed = stage in accepted
 
-    db_path = Path(args.db)
-    eval_path = Path(args.eval_file)
-    if not eval_path.exists():
-        print(f"[FATAL] 评测集不存在: {eval_path}")
-        sys.exit(1)
-
-    print("=" * 64)
-    print("Step 1/2: 构建可复现评测库 ...")
-    eval_payload = json.loads(eval_path.read_text(encoding="utf-8"))
-    cases = eval_payload["cases"]
-    evaluation_meta = eval_payload.get("meta", {})
-    repro = evaluation_meta.get("repro", {})
-    reference_time = repro["reference_time"]
-
-    build_eval_db(
-        db_path, args.seed, args.drivers, args.orders, args.coupons, reference_time
-    )
-    print(f"  评测库: {db_path}")
-    print(f"  参考时间: {reference_time}")
-    print(f"  评测用例: {len(cases)} 条")
-    print("=" * 64)
-
-    # ---- gold SQL 校验 ----
-    print("Step 2/2: 校验 gold SQL 正确性")
-    gold_pass = 0
-    gold_records = []
-    for case in cases:
-        rows, cols = run_sql(db_path, case["gold_sql"])
-        ok = validate_expect(case, rows, cols)
-        gold_pass += 1 if ok else 0
-        gold_records.append({
-            "case_id": case["id"],
-            "category": case.get("category", ""),
-            "question": case.get("question", ""),
-            "passed": bool(ok),
+        failure = classify_failure(
+            stage=stage,
+            expected_stage=expected_stage,
+            error=reason if stage == "error" else None,
+            result_match=result_match,
+            allowed_stages=accepted if expected_stage != "done" else None,
+        )
+        runs.append({
+            "passed": passed,
+            "stage": stage,
+            "reason": reason,
+            "failure_type": failure,
+            "elapsed_ms": elapsed,
+            "rows": len(rows),
+            "tokens_used": int(usage["total_tokens"]),
+            "prompt_tokens": int(usage["prompt_tokens"]),
+            "completion_tokens": int(usage["completion_tokens"]),
+            "steps": steps,
         })
-        status = "OK " if ok else "FAIL"
-        preview = ""
-        if rows and cols:
-            preview = f"  | cols={cols}  sample={rows[0]}"
-        print(f"  [{status}] {case['id']} ({case['category']}): {case['question']}{preview}")
 
-    gold_rate = gold_pass / len(cases) * 100
-    print("-" * 64)
-    print(f"Gold SQL 校验通过率: {gold_pass}/{len(cases)} = {gold_rate:.1f}%")
+    passed_runs = sum(1 for run in runs if run["passed"])
+    last = runs[-1] if runs else {}
+    return {
+        "case_id": case["case_id"],
+        "category": case.get("category"),
+        "question": case.get("question"),
+        "expect_stage": expected_stage,
+        "accept_stages": sorted(accepted),
+        "passed": passed_runs == repeat,
+        "pass_rate": passed_runs / repeat if repeat else 0.0,
+        "stage": last.get("stage"),
+        "failure_type": last.get("failure_type", "ok"),
+        "reason": last.get("reason"),
+        "rows": last.get("rows", 0),
+        "gold_rows": len(gold) if gold is not None else 0,
+        "elapsed_ms": round(statistics.mean([run["elapsed_ms"] for run in runs]), 1) if runs else 0.0,
+        "tokens_used": int(statistics.mean([run["tokens_used"] for run in runs])) if runs else 0,
+        "prompt_tokens": int(statistics.mean([run["prompt_tokens"] for run in runs])) if runs else 0,
+        "completion_tokens": int(statistics.mean([run["completion_tokens"] for run in runs])) if runs else 0,
+        "runs": runs,
+    }
 
-    # ---- 语义层覆盖评估（不调模型：直接编译预期计划） ----
-    semantic_records = evaluate_semantic_layer(cases, db_path)
-    semantic_cases = [item for item in semantic_records if item["route"] == "semantic"]
-    same_scale = [item for item in semantic_cases if item.get("expect") == "match"]
-    same_scale_hits = sum(1 for item in same_scale if item["hit"])
-    semantic_gaps = [item for item in semantic_cases if item.get("expect") == "definition_gap"]
 
-    # ---- 可选：真实 NL2SQL 准确率 ----
+def _compare_baseline(metrics: dict, baseline: dict | None, with_llm: bool) -> dict:
+    if not baseline:
+        return {"enabled": False, "passed": True, "comparisons": {}}
+    thresholds = dict(baseline.get("thresholds") or {})
+    if with_llm:
+        thresholds.update(baseline.get("llm_thresholds") or {})
+    comparisons = {}
+    for key, threshold in thresholds.items():
+        value = metrics.get(key)
+        if value is None:
+            comparisons[key] = {"value": None, "threshold": threshold, "passed": True, "skipped": True}
+            continue
+        passed = value >= float(threshold)
+        comparisons[key] = {"value": value, "threshold": threshold, "passed": passed, "skipped": False}
+    return {
+        "enabled": True,
+        "passed": all(item["passed"] for item in comparisons.values()),
+        "comparisons": comparisons,
+    }
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="网约车 NL2SQL 评测（MySQL 数仓）")
+    parser.add_argument("--eval-file", default=str(DATASET))
+    parser.add_argument("--json-out", default=str(HERE / "reports" / "latest.json"))
+    parser.add_argument("--html-out", default=str(HERE / "reports" / "latest.html"))
+    parser.add_argument("--with-llm", action="store_true", help="调用真实语义工作流计算执行准确率")
+    parser.add_argument("--repeat", type=int, default=1, help="LLM 每条用例重复次数")
+    parser.add_argument("--baseline", default=str(BASELINE))
+    parser.add_argument("--enforce", action="store_true", help="gate 不通过时返回非 0")
+    parser.add_argument("--limit", type=int, default=0, help="只跑前 N 条，0 表示全部")
+    parser.add_argument("--case", default="", help="只跑指定 case_id")
+    args = parser.parse_args()
+    repeat = max(1, args.repeat)
+
+    dataset, dataset_meta = load_dataset(Path(args.eval_file))
+    cases = dataset["cases"]
+    if args.case:
+        cases = [case for case in cases if case["case_id"] == args.case]
+    if args.limit:
+        cases = cases[: args.limit]
+    if not cases:
+        print("没有匹配的评测用例")
+        return 2
+    gold_rows, gold_records = _gold_data(cases)
+    semantic_records = _semantic_data(cases, gold_rows)
+
+    gold_cases = [case for case in cases if case.get("expect_stage", "done") == "done"]
+    gold_passed = sum(1 for record in gold_records if record["passed"])
+    semantic_cases = len(semantic_records)
+    semantic_hit = sum(1 for record in semantic_records if record["hit"])
+    semantic_compiled = sum(1 for record in semantic_records if record["compiled"])
+
+    metrics = {
+        "gold_pass_rate": gold_passed / len(gold_records) if gold_records else None,
+        "semantic_coverage": semantic_compiled / semantic_cases if semantic_cases else None,
+        "semantic_accuracy": semantic_hit / semantic_cases if semantic_cases else None,
+        "stage_accuracy": None,
+        "execution_accuracy": None,
+        "clarify_recall": None,
+        "reject_recall": None,
+        "case_pass_rate": None,
+    }
+
+    llm_records = None
     if args.with_llm:
-        try:
-            from app.nlsql.sql_generator import generate_sql
-            from app.nlsql.sql_executor import validate_sql
-        except Exception as e:  # noqa: BLE001
-            print(f"[WARN] 无法导入 NL2SQL 管线（缺少依赖或 LLM 配置）: {e}")
-            sys.exit(2)
-
-        print("=" * 64)
-        print("真实 NL2SQL 准确率评估（execution accuracy）")
-        match = 0
-        llm_raw_records = []
+        print("=" * 70)
+        print(f"真实语义工作流评估（repeat={repeat}）")
+        llm_records = []
         for case in cases:
-            gold_rows, _ = run_sql(db_path, case["gold_sql"])
-            gold_sig = result_signature(gold_rows)
-            try:
-                pred_sql, _ = generate_sql(case["question"])
-                if not validate_sql(pred_sql):
-                    pred_sql = ""
-            except Exception as e:  # noqa: BLE001
-                pred_sql = ""
-                print(f"  [ERR ] {case['id']} 生成失败: {e}")
+            record = _evaluate_llm(case, gold_rows.get(case["case_id"]), repeat)
+            llm_records.append(record)
+            mark = "PASS" if record["passed"] else "FAIL"
+            print(f"  [{mark}] {record['case_id']} stage={record['stage']} pass={record['pass_rate']:.2f}")
 
-            pred_rows, _ = run_sql(db_path, pred_sql) if pred_sql else ([], [])
-            pred_sig = result_signature(pred_rows)
-            hit = gold_sig == pred_sig
-            match += 1 if hit else 0
-            llm_raw_records.append({
-                "case_id": case["id"],
-                "category": case.get("category", ""),
-                "question": case.get("question", ""),
-                "passed": hit,
-                "pred_sql": pred_sql,
-            })
-            print(f"  [{'HIT ' if hit else 'MISS'}] {case['id']}: {case['question']}")
-            if not hit:
-                print(f"        gold  = {case['gold_sql']}")
-                print(f"        pred  = {pred_sql}")
+        total_runs = len(cases) * repeat
+        stage_hits = sum(
+            1 for record in llm_records for run in record["runs"]
+            if run["stage"] in record["accept_stages"]
+        )
+        done_records = [record for record in llm_records if record["expect_stage"] == "done"]
+        done_runs = sum(repeat for _ in done_records)
+        done_hits = sum(
+            1 for record in done_records for run in record["runs"] if run["passed"]
+        )
+        clarify_records = [record for record in llm_records if record["expect_stage"] == "clarify"]
+        reject_records = [record for record in llm_records if record["expect_stage"] == "reject"]
+        clarify_hits = sum(
+            1 for record in clarify_records for run in record["runs"]
+            if run["stage"] in record["accept_stages"]
+        )
+        reject_hits = sum(
+            1 for record in reject_records for run in record["runs"]
+            if run["stage"] in record["accept_stages"]
+        )
+        metrics["stage_accuracy"] = stage_hits / total_runs if total_runs else None
+        metrics["execution_accuracy"] = done_hits / done_runs if done_runs else None
+        metrics["clarify_recall"] = (
+            clarify_hits / (len(clarify_records) * repeat) if clarify_records else None
+        )
+        metrics["reject_recall"] = (
+            reject_hits / (len(reject_records) * repeat) if reject_records else None
+        )
+        metrics["case_pass_rate"] = (
+            sum(1 for record in llm_records if record["passed"]) / len(llm_records)
+            if llm_records else None
+        )
 
-        acc = match / len(cases) * 100
-        print("-" * 64)
-        print(f"NL2SQL 执行准确率: {match}/{len(cases)} = {acc:.1f}%")
-        llm_records = [
-            {
-                "case_id": item["case_id"],
-                "category": item.get("category", ""),
-                "question": item.get("question", ""),
-                "passed": item.get("passed", False),
-                "pred_sql": item.get("pred_sql", ""),
-            }
-            for item in llm_raw_records
+    baseline_data = None
+    baseline_path = Path(args.baseline)
+    if baseline_path.exists():
+        baseline_data = json.loads(baseline_path.read_text(encoding="utf-8"))
+    gate = _compare_baseline(metrics, baseline_data, args.with_llm)
+    gate_ok = (
+        gold_passed == len(gold_records)
+        and semantic_hit == semantic_cases
+        and gate["passed"]
+    )
+
+    failure_records = list(gold_records) + list(semantic_records)
+    if llm_records:
+        failure_records += [
+            {"failure_type": run["failure_type"]}
+            for record in llm_records
+            for run in record["runs"]
         ]
-        model_name = None
-        try:
-            from app.config import settings
-            model_name = settings.llm_model
-        except Exception:  # noqa: BLE001
-            model_name = None
-    else:
-        print("（未启用 --with-llm，跳过真实 NL2SQL 评估；配置 LLM_API_KEY 后可加 --with-llm 量化准确率）")
-        llm_records = None
-        model_name = None
+    failure_counts = summarize_failures(failure_records)
 
-    if args.json_out:
-        payload = {
-            "generated_at": datetime.now().isoformat(timespec="seconds"),
-            "mode": "with_llm" if args.with_llm else "gold_only",
-            "model": model_name,
-            "config": {
-                "seed": args.seed,
-                "drivers": args.drivers,
-                "orders": args.orders,
-                "coupons": args.coupons,
-                "reference_time": reference_time,
+    report_cases = llm_records if llm_records is not None else gold_records
+    metadata = collect_metadata()
+    report = {
+        "generated_at": metadata["generated_at"],
+        "mode": "with_llm" if args.with_llm else "gold_only",
+        "model": settings.llm_model if args.with_llm else None,
+        "repeat": repeat if args.with_llm else 1,
+        "metadata": metadata,
+        "dataset": dataset_meta,
+        "config": {
+            "database": {
+                "driver": settings.db_driver,
+                "host": settings.db_host,
+                "port": settings.db_port,
+                "name": settings.db_name,
             },
-            "dataset": {
-                "name": "ride_nl2sql",
-                "version": (evaluation_meta.get("version") or "unknown"),
-                "sha256": dataset_fingerprint(eval_path),
-                "cases": len(cases),
-                "seed": args.seed,
+            "llm": {
+                "model": settings.llm_model,
+                "temperature": settings.llm_temperature,
+                "json_mode": settings.llm_json_mode,
             },
-            "metrics": {
-                "gold_pass_rate": gold_pass / len(cases) if cases else None,
-                "execution_accuracy": (match / len(cases)) if args.with_llm and cases else None,
-                "semantic_coverage": (len(semantic_cases) / len(cases)) if cases else None,
-                "semantic_accuracy": (same_scale_hits / len(same_scale)) if same_scale else None,
-                "semantic_definition_gap": len(semantic_gaps),
-                "semantic_gap_cases": [item["case_id"] for item in semantic_gaps],
-            },
-            "semantic_cases": semantic_records,
-            "cases": llm_records if llm_records is not None else gold_records,
-        }
-        write_report(Path(args.json_out), payload)
-        print(f"机器可读报告: {args.json_out}")
+        },
+        "metrics": metrics,
+        "counts": {
+            "cases": len(cases),
+            "done_cases": len(gold_cases),
+            "semantic_cases": semantic_cases,
+            "clarify_cases": sum(1 for case in cases if case.get("expect_stage") == "clarify"),
+            "reject_cases": sum(1 for case in cases if case.get("expect_stage") == "reject"),
+        },
+        "gate": gate,
+        "failure_counts": failure_counts,
+        "semantic_cases": semantic_records,
+        "cases": report_cases,
+    }
 
-    print("=" * 64)
-    # 退出码：gold 校验必须 100% 通过
-    sys.exit(0 if gold_pass == len(cases) else 1)
+    json_out = Path(args.json_out)
+    json_out.parent.mkdir(parents=True, exist_ok=True)
+    json_out.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
+    html_out = render_dashboard(report, Path(args.html_out))
+
+    print("=" * 70)
+    print(f"数仓: {settings.db_driver}://{settings.db_host}:{settings.db_port}/{settings.db_name}")
+    print(f"评测集: {dataset_meta['name']} {dataset_meta['version']} / {len(cases)} 条")
+    print("-" * 70)
+    for key in ("gold_pass_rate", "semantic_coverage", "semantic_accuracy",
+                "stage_accuracy", "execution_accuracy", "clarify_recall",
+                "reject_recall", "case_pass_rate"):
+        value = metrics.get(key)
+        if value is not None:
+            print(f"{key:20s} = {value:.4f}")
+    if gate.get("enabled"):
+        print(f"{'regression_gate':20s} = {'PASS' if gate['passed'] else 'FAIL'}")
+    if failure_counts:
+        print(f"{'failure_counts':20s} = {failure_counts}")
+    print(f"报告: {json_out}")
+    print(f"看板: {html_out}")
+
+    if gate_ok:
+        return 0
+    if args.enforce:
+        return 1
+    return 1 if (gold_passed != len(gold_records) or semantic_hit != semantic_cases) else 0
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

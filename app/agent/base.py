@@ -15,6 +15,7 @@ from enum import Enum
 from loguru import logger
 import uuid
 import json
+import time
 
 
 class AgentRole(str, Enum):
@@ -125,6 +126,30 @@ class BaseAgent(ABC):
         self.state: Dict[str, Any] = {}
         self.tools: List[Dict] = []
         self.is_active = True
+        # 节点级执行轨迹：每个阶段记录 name/status/duration_ms/error。
+        # 评测中台按这份 steps 判断节点是否真的执行、耗时和失败点。
+        self.steps: List[Dict[str, Any]] = []
+        self._step_started: Dict[str, float] = {}
+    
+    def begin_step(self, name: str) -> None:
+        """记录阶段开始时间（节点级 trace）。"""
+        self._step_started[name] = time.perf_counter()
+    
+    def end_step(self, name: str, status: str = "ok", error: str = "") -> None:
+        """记录阶段结束，写入 steps。未 begin 过的阶段按 0 耗时兜底。"""
+        started = self._step_started.pop(name, None)
+        duration = round((time.perf_counter() - started) * 1000, 2) if started else 0.0
+        self.steps.append({
+            "name": name,
+            "status": status,
+            "duration_ms": duration,
+            "error": error,
+        })
+    
+    def fail_open_steps(self, error: str) -> None:
+        """异常退出时，把所有未结束的阶段标记为 error，避免 steps 悬空。"""
+        for name in list(self._step_started):
+            self.end_step(name, "error", error)
     
     @abstractmethod
     async def process(self, message: Message) -> Optional[Message]:
@@ -210,6 +235,21 @@ class OrchestratorAgent(BaseAgent):
             
             # 等待Agent处理并返回结果
             result = await agent.process(task_msg)
+            if result and result.msg_type == MessageType.ERROR:
+                # 上游失败后停止编排，避免把空数据包装成成功报告
+                error_result = {
+                    "error": result.content.get("error", "Agent 执行失败"),
+                    "failed_agent": agent_name,
+                    "execution_trace": [*results.keys(), agent_name],
+                }
+                self.shared_memory.set("final_result", error_result)
+                return Message(
+                    sender=self.name,
+                    receiver="user",
+                    msg_type=MessageType.ERROR,
+                    content=error_result,
+                    conversation_id=message.conversation_id
+                )
             if result:
                 results[agent_name] = result.content
                 self.shared_memory.set(f"result_{agent_name}", result.content)

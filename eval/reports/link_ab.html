@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><title>链路 A/B</title>
+<style>
+body{margin:0;background:#0b0f14;color:#e6edf3;font:14px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+main{max-width:1100px;margin:0 auto;padding:28px 20px 60px}
+h1{font-size:24px;margin:0 0 6px} .sub{color:#8b98a9;font-size:13px;margin-bottom:20px}
+.kpis{display:flex;gap:12px;flex-wrap:wrap;margin-bottom:18px}
+.kpi{background:#121820;border:1px solid #243040;border-radius:10px;padding:14px 18px;min-width:220px}
+.kpi .v{font-size:22px;font-weight:700;color:#3ddc97} .kpi .k{color:#8b98a9;font-size:12px}
+table{width:100%;border-collapse:collapse;background:#121820;border:1px solid #243040;border-radius:10px}
+th,td{text-align:left;padding:9px 10px;border-bottom:1px solid #243040;font-size:12px;vertical-align:top}
+th{color:#8b98a9;font-weight:500} .mono{font-family:ui-monospace,Menlo,monospace}
+.muted{color:#8b98a9;font-size:11px} .hint{color:#8b98a9;font-size:13px}
+</style></head><body><main>
+<h1>链路 A/B · single / multi / sql</h1>
+<div class="sub">run 8014b610 · 3 条同题 · 生成于 2026-12-05T23:00:19</div>
+<div class="kpis"><div class='kpi'><div class='v'>100%</div><div class='k'>single_agent · 51395ms · 4340 tok</div></div><div class='kpi'><div class='v'>100%</div><div class='k'>multi_agent · 8880ms · 1580 tok</div></div><div class='kpi'><div class='v'>100%</div><div class='k'>sql_agent · 5009ms · 1155 tok</div></div></div>
+<p class="hint">准确率最高：single_agent / multi_agent / sql_agent（100%）；其中最快：sql_agent；token 最省：sql_agent。</p>
+<table><thead><tr><th>用例</th><th>问题</th><th>期望</th><th>single_agent</th><th>multi_agent</th><th>sql_agent</th></tr></thead><tbody><tr><td class='mono'>ab_gmv_2026_09</td><td>2026年9月成交额是多少</td><td class='mono'>16655291.84</td><td><span style='color:#3ddc97'>✓</span> 38794ms / 3346 tok<div class='muted'>16655291.84</div></td><td><span style='color:#3ddc97'>✓</span> 11595ms / 1426 tok<div class='muted'>16655291.84</div></td><td><span style='color:#3ddc97'>✓</span> 3420ms / 990 tok<div class='muted'>16655291.84</div></td></tr><tr><td class='mono'>ab_orders_2026_09</td><td>2026年9月完单量是多少</td><td class='mono'>1239320.0</td><td><span style='color:#3ddc97'>✓</span> 33653ms / 2938 tok<div class='muted'>1239320.0</div></td><td><span style='color:#3ddc97'>✓</span> 6369ms / 1511 tok<div class='muted'>1239320.0</div></td><td><span style='color:#3ddc97'>✓</span> 1886ms / 972 tok<div class='muted'>1239320.0</div></td></tr><tr><td class='mono'>ab_redemption_rate_2026_09</td><td>2026年9月卡券核销率是多少</td><td class='mono'>1.1199</td><td><span style='color:#3ddc97'>✓</span> 81739ms / 6735 tok<div class='muted'>111.99</div></td><td><span style='color:#3ddc97'>✓</span> 8675ms / 1803 tok<div class='muted'>111.99</div></td><td><span style='color:#3ddc97'>✓</span> 9721ms / 1502 tok<div class='muted'>111.99</div></td></tr></tbody></table>
+</main></body></html>

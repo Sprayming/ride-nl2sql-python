@@ -1,0 +1,79 @@
+{
+  "name": "analysis_agent",
+  "version": "v1",
+  "description": "AnalysisAgent 固定输入下的方法选择、统计洞察、深分析和数据质量",
+  "cases": [
+    {
+      "case_id": "analysis_trend",
+      "category": "method_selection",
+      "question": "最近订单量趋势如何",
+      "input": {"data": [{"dt": "2026-08-01", "orders": 10}, {"dt": "2026-08-02", "orders": 18}]},
+      "expect_stage": "done",
+      "expected_method": "trend_analysis",
+      "expected_trace": ["AnalysisAgent"],
+      "required_fields": ["analysis", "details", "insights", "method_used", "data_quality"],
+      "non_empty_fields": ["analysis", "insights"],
+      "min_insights": 2,
+      "expected_values": {"details.data_points": 2, "data_quality.quality": "good"}
+    },
+    {
+      "case_id": "analysis_distribution",
+      "category": "method_selection",
+      "question": "各城市订单占比和分布怎么样",
+      "input": {"data": [{"city": "北京市", "orders": 30}, {"city": "上海市", "orders": 20}]},
+      "expect_stage": "done",
+      "expected_method": "distribution_analysis",
+      "expected_trace": ["AnalysisAgent"],
+      "required_fields": ["analysis", "details", "insights", "method_used", "data_quality"],
+      "min_insights": 2
+    },
+    {
+      "case_id": "analysis_anomaly",
+      "category": "method_selection",
+      "question": "订单数据有什么异常和风险",
+      "input": {"data": [{"city": "北京市", "orders": 30}, {"city": "重庆市", "orders": 300}]},
+      "expect_stage": "done",
+      "expected_method": "anomaly_detection",
+      "expected_trace": ["AnalysisAgent"],
+      "required_fields": ["analysis", "details", "insights", "method_used", "data_quality"],
+      "min_insights": 2
+    },
+    {
+      "case_id": "analysis_empty",
+      "category": "edge_case",
+      "question": "分析一下订单趋势",
+      "input": {"data": []},
+      "expect_stage": "done",
+      "expected_method": "empty",
+      "expected_quality": "no_data",
+      "expected_trace": ["AnalysisAgent"],
+      "required_fields": ["analysis", "details", "insights", "method_used", "data_quality"],
+      "non_empty_fields": ["analysis"],
+      "expected_values": {"details.data_points": 0, "data_quality.score": 0}
+    },
+    {
+      "case_id": "analysis_deep_and_quality",
+      "category": "deep_analysis",
+      "question": "汇总订单数据并检查缺失值",
+      "input": {"data": [
+        {"orders": 1}, {"orders": 2}, {"orders": 3}, {"orders": 4}, {"orders": 5},
+        {"orders": 6}, {"orders": 7}, {"orders": 8}, {"orders": 9}, {"orders": 10},
+        {"orders": 11}, {"orders": 12}, {"orders": 13}, {"orders": 14}, {"orders": 15},
+        {"orders": 16}, {"orders": 17}, {"orders": 18}, {"orders": 19}, {"orders": 20},
+        {"orders": 21}, {"orders": 22}, {"orders": 23}, {"orders": 24}, {"orders": 25},
+        {"orders": 26}, {"orders": 27}, {"orders": 28}, {"orders": 29}, {"orders": 30},
+        {"orders": 31}, {"orders": 32}, {"orders": 33}, {"orders": 34}, {"orders": 35},
+        {"orders": 36}, {"orders": 37}, {"orders": 38}, {"orders": 39}, {"orders": 40},
+        {"orders": 41}, {"orders": 42}, {"orders": 43}, {"orders": 44}, {"orders": 45},
+        {"orders": null}, {"orders": null}, {"orders": null}, {"orders": null}, {"orders": null},
+        {"orders": null}
+      ]},
+      "expect_stage": "done",
+      "expected_method": "summary_analysis",
+      "expected_trace": ["AnalysisAgent"],
+      "required_fields": ["details.deep_insights", "data_quality"],
+      "expected_values": {"details.data_points": 51, "data_quality.quality": "fair"},
+      "min_insights": 2
+    }
+  ]
+}

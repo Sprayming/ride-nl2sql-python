@@ -1,5 +1,6 @@
 from __future__ import annotations
 from openai import OpenAI
+from app import llm_usage
 from app.config import settings
 
 
@@ -34,5 +35,6 @@ def interpret(question: str, sql: str, rows: list[dict]) -> str:
         messages=[{"role": "user", "content": prompt}],
         temperature=settings.llm_temperature,
     )
+    llm_usage.record(getattr(response, "usage", None))
     
     return response.choices[0].message.content

@@ -93,6 +93,8 @@ def validate_question(question: str) -> tuple[bool, str]:
         r"javascript:",
         r"on\w+\s*=",
         r"expression\s*\(",
+        r"\b(DELETE|DROP|TRUNCATE|ALTER)\b",
+        r"删除|清空",
     ]
     
     for pattern in malicious_patterns:

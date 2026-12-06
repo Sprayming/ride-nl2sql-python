@@ -1,0 +1,30 @@
+{
+  "name": "link_ab",
+  "version": "v1",
+  "description": "链路 A/B：同一组标量问题对比 single / multi / sql 三条链路的准确率、延迟与 token 成本",
+  "cases": [
+    {
+      "case_id": "ab_gmv_2026_09",
+      "category": "metric",
+      "question": "2026年9月成交额是多少",
+      "gold_sql": "SELECT ROUND(COALESCE(SUM(gmv), 0), 2) FROM ads_city_day_metric WHERE dt >= '2026-09-01' AND dt < '2026-10-01'",
+      "expected": 16655291.84
+    },
+    {
+      "case_id": "ab_orders_2026_09",
+      "category": "metric",
+      "question": "2026年9月完单量是多少",
+      "gold_sql": "SELECT COALESCE(SUM(order_count), 0) FROM ads_city_day_metric WHERE dt >= '2026-09-01' AND dt < '2026-10-01'",
+      "expected": 1239320
+    },
+    {
+      "case_id": "ab_redemption_rate_2026_09",
+      "category": "ratio",
+      "question": "2026年9月卡券核销率是多少",
+      "gold_sql": "SELECT ROUND(SUM(coupon_used) * 1.0 / NULLIF(SUM(coupon_issued), 0), 4) FROM ads_coupon_day_metric WHERE dt >= '2026-09-01' AND dt < '2026-10-01'",
+      "expected": 1.1199,
+      "allow_percent": true,
+      "value_hint": "核销率"
+    }
+  ]
+}
