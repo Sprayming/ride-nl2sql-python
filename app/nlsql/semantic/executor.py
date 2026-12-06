@@ -1,6 +1,5 @@
 """语义层的只读执行器。
 
-对照小哲电商的 ReadOnlyQueryExecutor.java：
 - 只读连接（MySQL 只读账号 / SQLite mode=ro + query_only）；
 - 参数化执行，不接受拼接 SQL；
 - 超过 1000 行直接报错，让用户缩小范围，而不是悄悄截断。

@@ -1,7 +1,5 @@
 """查询工作流：模型规划 → 程序校验 → 人工确认 → 编译执行。
 
-对照小哲电商的 Workflow.java：
-
     planner ──(checking)──> plan_validation ──(confirm/clarify)──> human_feedback
       ↑                                                                  │
       └────────(pending: 用户改口)──────────────────────────────────────┤
@@ -41,7 +39,7 @@ SESSION_DB = Path(__file__).resolve().parents[3] / "data" / "nlsql_sessions.db"
 
 
 class GraphState(TypedDict):
-    """图状态只有一个字段，整段会话替换式更新（对应小哲的 ReplaceStrategy）。"""
+    """图状态只有一个字段，整段会话替换式更新。"""
 
     session: Dict[str, Any]
 
@@ -124,7 +122,6 @@ def _gate_node(state: GraphState) -> Dict[str, Any]:
 def _human_feedback_node(state: GraphState) -> Dict[str, Any]:
     """确认/澄清卡：只有 API 明确提交后，图才继续。
 
-    对应小哲的 HumanFeedbackNode + InterruptableAction：
     stage 为 confirm / clarify 时挂起，等待前端提交 confirm / choice / message。
     """
     session = Session.model_validate(state["session"])
@@ -153,7 +150,7 @@ def _apply_reply(session: Session, reply: Dict[str, Any]) -> None:
         text = str(reply.get("text") or "").strip()
         if not text:
             raise ValueError("消息不能为空")
-        # 与小哲一致：把上一次点选带进上下文，避免模型重新猜测已确认的口径
+        # 把上一次点选带进上下文，避免模型重新猜测已确认的口径
         if session.choice.metric is not None or session.choice.start is not None:
             session.messages.append(f"此前本人选择的口径和日期：{session.choice.model_dump_json()}")
         session.choice = Choice()

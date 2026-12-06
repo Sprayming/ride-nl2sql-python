@@ -1,6 +1,6 @@
 """语义层契约测试：计划校验、原话依据、参数化编译。
 
-这些测试不调用模型，跑得快，是 CI 的常驻用例（对应小哲的 CourseTest）。
+这些测试不调用模型，跑得快，是 CI 的常驻用例。
 """
 
 import pytest
@@ -203,7 +203,7 @@ def test_redundant_table_only_warns():
     )
     session = make_session(["9月成交额"], decision)
     query_rules.check(session)
-    # 与小哲一致：check 只判到 review，confirm 是工作流节点推进的
+    # check 只判到 review，confirm 是工作流节点推进的
     assert session.stage == "review"
     assert session.warnings and "冗余表" in session.warnings[0]
 
@@ -232,7 +232,7 @@ def test_missing_date_clarifies_and_keeps_partial_plan():
     )
     session = make_session(["按月的核销率"], decision)
     query_rules.check(session)
-    # 计划本身缺日期会先被判为 reject（和小哲一致），提示补日期
+    # 计划本身缺日期会先被判为 reject，提示补日期
     assert session.stage in {"reject", "clarify"}
 
 

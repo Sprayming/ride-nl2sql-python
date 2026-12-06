@@ -1,6 +1,5 @@
 """指标目录：模型能看到什么、能选什么，全部由这份 JSON 决定。
 
-对照小哲电商的 Catalog.java：
 - 静态加载 semantic-model.json；
 - 通过 read_catalog 工具把「指标 + 维度 + 表 + 关系 + 歧义词」交给模型；
 - 模型看不到原始 schema，也看不到自由 SQL 的入口。

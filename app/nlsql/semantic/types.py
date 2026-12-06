@@ -1,6 +1,5 @@
 """语义层的数据类型。
 
-对照小哲电商 text2sql 的 Types：
     Plan / Evidence / Decision / Choice / Reply / Sql / Session
 
 区别只有领域字段：category（品类）换成 city（城市）。

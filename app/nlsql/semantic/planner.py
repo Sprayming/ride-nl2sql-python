@@ -1,6 +1,5 @@
 """规划器：把一条用户消息变成结构化决策。
 
-对照小哲电商的 QueryPlanner.java：
 - 模型只加载 policy + 目录工具 + 输出 Schema；
 - 通过 read_catalog 工具拿目录，看不到物理 schema；
 - 输出必须是 Decision JSON，缺字段直接判为无效，不做宽容修补。
@@ -137,7 +136,7 @@ def parse_decision(raw: str) -> Decision:
 
     decision = Decision.model_validate(payload)
 
-    # 模型有时把「不支持」写成 query + 空 plan，这里按小哲的规则改判 reject
+    # 模型有时把「不支持」写成 query + 空 plan，这里改判 reject
     if (
         decision.status == "query"
         and decision.plan is None

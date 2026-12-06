@@ -1,6 +1,5 @@
 """决策校验：模型说什么不算数，这里说了才算。
 
-对照小哲电商的 QueryRules.java：
 1. status 只能是 query / clarify / reject；
 2. query 的计划要过 PlanContract；
 3. 模型选的表必须在目录里，且覆盖必需表（多选的只警告）；
