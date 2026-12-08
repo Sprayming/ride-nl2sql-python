@@ -4,7 +4,7 @@ from typing import Optional
 
 from app.auth.jwt_handler import verify_token
 from app.auth.database import get_user_by_id, validate_api_key
-from app.auth.models import TokenData
+from app.auth.models import TokenData, ROLE_ADMIN, ROLE_LEVEL, ROLES
 
 # HTTP Bearer认证
 security = HTTPBearer()
@@ -104,5 +104,33 @@ async def get_user_from_api_key(api_key: str = None) -> Optional[dict]:
     user_id = verify_api_key(api_key)
     if user_id is None:
         return None
-    
+
     return get_user_by_id(user_id)
+
+
+def require_roles(*allowed_roles: str):
+    """角色校验依赖工厂（RBAC 核心）。
+
+    用法：@router.get("/x", dependencies=[Depends(require_roles("admin"))])
+    规则：
+      - 传具体角色名：只允许这些角色之一访问
+      - 角色有层级（admin > analyst > operator > viewer），高角色自动覆盖低角色
+        例如 require_roles("analyst") 允许 analyst 和 admin，拒绝 operator / viewer
+    """
+    allowed = set(allowed_roles)
+    # 允许的最低层级：admin(4) 只要出现在 allowed 里，层级门槛就是 4；
+    # 没在 allowed 里但层级 ≥ min_level 的高角色也放行
+    min_level = min((ROLE_LEVEL[r] for r in allowed if r in ROLE_LEVEL), default=0)
+
+    async def _checker(current_user: dict = Depends(get_current_user)) -> dict:
+        role = current_user.get("role") or (ROLE_ADMIN if current_user.get("is_admin") else "viewer")
+        user_level = ROLE_LEVEL.get(role, 0)
+        # 命中白名单 或 层级达到最低要求 → 放行
+        if role in allowed or user_level >= min_level:
+            return current_user
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=f"权限不足，需要以下角色之一: {', '.join(sorted(allowed))}",
+        )
+
+    return _checker

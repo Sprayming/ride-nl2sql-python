@@ -5,6 +5,9 @@ from typing import Optional
 
 class QueryRequest(BaseModel):
     question: str = Field(..., min_length=1, max_length=2048)
+    confirm: Optional[str] = Field(
+        None, description="审批指纹：带上表示确认执行此前冻结的 SQL 计划（多 Agent 链路）"
+    )
 
 
 class SQLWriteRequest(BaseModel):

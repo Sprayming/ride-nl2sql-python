@@ -40,13 +40,37 @@ BASELINE = HERE / "baseline.json"
 MAX_STEPS = 8
 
 
+# 端到端评测以服务账号身份调用：业务接口已要求登录，不带 token 会被 401 拦截。
+# 优先用 --token；未提供则用 --username/--password 登录一次拿 token。
+_TOKEN: str | None = None
+
+
+def _login(base_url: str, username: str, password: str) -> str:
+    data = json.dumps({"username": username, "password": password}).encode("utf-8")
+    request = urllib.request.Request(
+        base_url.rstrip("/") + "/api/auth/login",
+        data=data,
+        method="POST",
+        headers={"Content-Type": "application/json"},
+    )
+    with urllib.request.urlopen(request, timeout=30) as response:
+        body = json.loads(response.read().decode("utf-8"))
+    token = body.get("access_token")
+    if not token:
+        raise RuntimeError(f"登录失败，未返回 access_token: {body}")
+    return token
+
+
 def _post(base_url: str, path: str, payload: dict, timeout: float) -> dict:
     data = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+    headers = {"Content-Type": "application/json"}
+    if _TOKEN:
+        headers["Authorization"] = "Bearer " + _TOKEN
     request = urllib.request.Request(
         base_url.rstrip("/") + path,
         data=data,
         method="POST",
-        headers={"Content-Type": "application/json"},
+        headers=headers,
     )
     try:
         with urllib.request.urlopen(request, timeout=timeout) as response:
@@ -278,8 +302,15 @@ def main() -> int:
     parser.add_argument("--retries", type=int, default=1, help="超时/连接错误自动重试次数")
     parser.add_argument("--timeout", type=float, default=180.0)
     parser.add_argument("--enforce", action="store_true", help="gate 不通过时返回非 0")
+    # 鉴权：业务接口要求登录。默认用预置 analyst 账号；也可直接传 token 跳过登录
+    parser.add_argument("--username", default="analyst", help="登录账号（默认预置 analyst）")
+    parser.add_argument("--password", default="Analyst@123", help="登录密码")
+    parser.add_argument("--token", default="", help="直接提供 Bearer token，跳过 --username/--password 登录")
     args = parser.parse_args()
     repeat = max(1, args.repeat)
+
+    global _TOKEN
+    _TOKEN = args.token or _login(args.base_url, args.username, args.password)
 
     dataset, dataset_meta = load_dataset(Path(args.eval_file))
     cases = dataset["cases"]

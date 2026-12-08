@@ -86,16 +86,28 @@ class MultiAgentOrchestrator:
             "error": errors[0] if errors else "",
         }
 
-    async def process(self, question: str) -> Dict[str, Any]:
-        """处理用户问题"""
+    async def process(
+        self, question: str, confirm: Optional[str] = None, actor: str = "anonymous"
+    ) -> Dict[str, Any]:
+        """处理用户问题。
+
+        confirm 为审批指纹时表示「确认执行」此前冻结的计划；actor 用于审计留痕。
+        """
         logger.info("收到问题: {}", question[:100])
-        
-        # 创建用户消息
+
+        # 创建用户消息：approval 字段经 OrchestratorAgent 透传给 SQLAgent。
+        # 显式生成 execution_id 作为 conversation_id，供 journal 落盘与前端查询进度。
+        from app.agent.journal import new_execution_id
+        execution_id = new_execution_id()
         user_message = Message(
             sender="user",
             receiver="Orchestrator",
             msg_type=MessageType.TASK,
-            content={"question": question}
+            content={
+                "question": question,
+                "approval": {"confirm": confirm, "actor": actor},
+            },
+            conversation_id=execution_id,
         )
         
         # 协调者处理
@@ -104,8 +116,13 @@ class MultiAgentOrchestrator:
         # 构建最终结果
         final_result = {
             "question": question,
+            "execution_id": execution_id,
             "result": result.content if result else {},
-            "stage": "error" if result and result.msg_type == MessageType.ERROR else "done",
+            "stage": (
+                result.content.get("stage")
+                if result and result.content.get("approval_required")
+                else "error" if result and result.msg_type == MessageType.ERROR else "done"
+            ),
             "error": result.content.get("error") if result and result.msg_type == MessageType.ERROR else None,
             "agent_trace": self._get_agent_trace(),
             "shared_context": self.shared_memory.get_all(),

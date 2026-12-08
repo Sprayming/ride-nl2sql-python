@@ -9,12 +9,14 @@
 
 from __future__ import annotations
 
+import time
 import uuid
 
 from loguru import logger
 
 from app.config import settings
 from app.db.connection import execute_readonly_sql, execute_write_sql, restore_rows
+from app.monitoring.metrics import record_sql_query
 from app.nlsql.audit import audit_sql_write
 from app.nlsql.sql_guard import GuardResult, guard_sql
 from app.nlsql.write_snapshot import (
@@ -157,15 +159,18 @@ def run_sql(sql: str, *, strict: bool = False) -> tuple[list[dict], list[str]]:
             raise SQLExecutionError(message, result.reason)
         return [], []
 
+    started = time.perf_counter()
     try:
         rows, columns = execute_readonly_sql(
             result.sql,
             max_rows=settings.sql_max_rows,
             timeout_seconds=settings.sql_timeout_seconds,
         )
+        record_sql_query("success", time.perf_counter() - started)
         logger.info("SQL executed: {} rows returned", len(rows))
         return rows, columns
     except Exception as e:  # noqa: BLE001 —— 非严格模式保留底层工具的降级契约
+        record_sql_query("error", time.perf_counter() - started)
         logger.error("SQL execution failed: {}", e)
         if strict:
             raise SQLExecutionError(f"SQL 执行失败: {e}", "execution_error") from e

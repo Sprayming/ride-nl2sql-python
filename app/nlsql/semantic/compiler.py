@@ -5,30 +5,44 @@
 2. 所有用户值（日期、城市）都走 `?` 绑定，不存在拼接；
 3. 只产出 SELECT，且强制 LIMIT 1001，超量由执行器报错。
 
-支持最多两个分组维度：每个维度单独成列（dim1、dim2），
-day/month 用 SUBSTR 同时兼容 MySQL 与 SQLite。
+支持最多两个分组维度：每个维度单独成列（dim1、dim2）。
+day/month 的截断写法、LIMIT/TOP 的位置、日期比较是否需要 cast，都由
+DialectProfile 决定，从而兼容 MySQL / SQLite / PostgreSQL / SQL Server，
+且不触碰指标表达式（表达式仍只来自 semantic-model.json）。
 """
 
 from __future__ import annotations
 
 from app.nlsql.semantic import plan_contract
 from app.nlsql.semantic.catalog import CATALOG, Catalog
+from app.nlsql.semantic.dialects import DialectProfile, get_profile
 from app.nlsql.semantic.types import Plan, Sql
 
 # 比业务上限多 1 行：拿到 1001 行才能确定「超过 1000 行」，由执行器拒绝
 LIMIT_WITH_PROBE = 1001
 
 
-def _dimension_expression(dimension: str, metric: dict, time_column: str) -> str | None:
+def _dimension_expression(
+    dimension: str, metric: dict, time_column: str, profile: DialectProfile
+) -> str | None:
     if dimension == "day":
-        return f"SUBSTR({time_column}, 1, 10)"
+        return profile.truncate_day(time_column)
     if dimension == "month":
-        return f"SUBSTR({time_column}, 1, 7)"
+        return profile.truncate_month(time_column)
     return (metric.get("groups") or {}).get(dimension)
 
 
-def compile_plan(plan: Plan, catalog: Catalog = CATALOG) -> Sql:
-    """把一个已校验的计划编译成参数化 SQL。"""
+def compile_plan(
+    plan: Plan,
+    catalog: Catalog = CATALOG,
+    dialect: DialectProfile | str | None = None,
+) -> Sql:
+    """把一个已校验的计划编译成参数化 SQL。
+
+    dialect 可传 DialectProfile 实例或方言名（'mysql'/'sqlite'/'postgres'/'mssql'）；
+    不传时读 settings.db_driver。
+    """
+    profile = dialect if isinstance(dialect, DialectProfile) else get_profile(dialect)
     plan = plan_contract.normalize(plan, catalog)
     metric = catalog.metric(plan.metric)
     if metric is None:  # normalize 已保证存在，这里是防御性兜底
@@ -58,7 +72,7 @@ def compile_plan(plan: Plan, catalog: Catalog = CATALOG) -> Sql:
     selects: list[str] = []
     group_aliases: list[str] = []
     for index, dimension in enumerate(dimensions):
-        expression = _dimension_expression(dimension, metric, time_column)
+        expression = _dimension_expression(dimension, metric, time_column, profile)
         if expression is None:
             raise ValueError(f"不支持该分组：{dimension}")
         alias = f"dim{index + 1}"
@@ -66,7 +80,11 @@ def compile_plan(plan: Plan, catalog: Catalog = CATALOG) -> Sql:
         group_aliases.append(alias)
 
     city_column = groups.get("city", "city_name")
-    where = f"{metric['condition']} AND {time_column} >= ? AND {time_column} < ?"
+    where = (
+        f"{metric['condition']}"
+        f" AND {profile.date_predicate(time_column, '>=')}"
+        f" AND {profile.date_predicate(time_column, '<')}"
+    )
     if plan.city:
         where += f" AND {city_column} = ?"
         params.append(plan.city)
@@ -83,5 +101,9 @@ def compile_plan(plan: Plan, catalog: Catalog = CATALOG) -> Sql:
     )
     from_clause = " ".join([source] + joins).strip()
 
-    text = f"SELECT {select}{value} AS value FROM {from_clause} WHERE {where}{grouping} LIMIT {LIMIT_WITH_PROBE}"
+    text = (
+        f"SELECT {profile.top_prefix(LIMIT_WITH_PROBE)}"
+        f"{select}{value} AS value FROM {from_clause} "
+        f"WHERE {where}{grouping}{profile.tail_limit(LIMIT_WITH_PROBE)}"
+    )
     return Sql(text=text, params=params)

@@ -1,16 +1,25 @@
 from datetime import datetime, timedelta
 from typing import Optional
+import secrets
 from jose import JWTError, jwt
 from passlib.context import CryptContext
 from loguru import logger
 
+from app.config import settings
+
 # 密码上下文
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 
-# JWT配置
-SECRET_KEY = "your-secret-key-keep-it-secret-in-production"  # 生产环境应从环境变量读取
-ALGORITHM = "HS256"
-ACCESS_TOKEN_EXPIRE_MINUTES = 60  # 1小时
+# JWT 配置：签名密钥来自环境变量，缺失时生成本次进程的临时密钥
+_secret = (settings.jwt_secret or "").strip()
+if not _secret:
+    _secret = secrets.token_urlsafe(48)
+    logger.warning(
+        "未配置 JWT_SECRET，已生成本次进程的临时密钥：服务重启后既有令牌全部失效，部署前请写入 .env"
+    )
+SECRET_KEY = _secret
+ALGORITHM = settings.jwt_algorithm
+ACCESS_TOKEN_EXPIRE_MINUTES = settings.jwt_expire_minutes
 
 
 def create_access_token(data: dict, expires_delta: Optional[timedelta] = None) -> str:

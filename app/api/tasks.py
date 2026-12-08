@@ -1,8 +1,10 @@
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Depends
 from loguru import logger
 from typing import Optional
 
 from app.tasks.background import task_manager, TaskStatus
+from app.auth.dependencies import require_roles
+from app.auth.models import ROLE_OPERATOR, ROLE_ADMIN
 
 router = APIRouter(prefix="/api/tasks", tags=["Background Tasks"])
 
@@ -39,7 +41,7 @@ async def get_task(task_id: str):
         raise HTTPException(status_code=500, detail="获取任务状态失败")
 
 
-@router.delete("/{task_id}")
+@router.delete("/{task_id}", dependencies=[Depends(require_roles(ROLE_OPERATOR))])
 async def cancel_task(task_id: str):
     """取消任务（仅标记为取消，实际取消需要额外实现）"""
     try:
@@ -60,7 +62,7 @@ async def cancel_task(task_id: str):
         raise HTTPException(status_code=500, detail="取消任务失败")
 
 
-@router.post("/cleanup")
+@router.post("/cleanup", dependencies=[Depends(require_roles(ROLE_ADMIN))])
 async def cleanup_tasks(max_age_hours: int = 24):
     """清理过期任务"""
     try:

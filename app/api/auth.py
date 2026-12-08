@@ -1,10 +1,15 @@
 from fastapi import APIRouter, HTTPException, Depends, status
 from loguru import logger
 
-from app.auth.models import UserCreate, UserLogin, UserResponse, Token, PasswordChange
-from app.auth.database import create_user, get_user_by_username, authenticate_user, create_api_key
+from app.auth.models import (
+    UserCreate, UserLogin, UserResponse, UserPublic, Token, PasswordChange,
+    ROLE_ADMIN,
+)
+from app.auth.database import (
+    create_user, get_user_by_username, authenticate_user, create_api_key, list_all_users,
+)
 from app.auth.jwt_handler import create_access_token
-from app.auth.dependencies import get_current_user, get_current_active_user
+from app.auth.dependencies import get_current_user, get_current_active_user, require_roles
 from app.security.validators import validate_api_key
 
 router = APIRouter(prefix="/api/auth", tags=["Authentication"])
@@ -54,18 +59,20 @@ async def login_user(user: UserLogin):
                 headers={"WWW-Authenticate": "Bearer"},
             )
         
-        # 创建访问令牌
+        # 创建访问令牌（把 role 也放进 payload，前端可直接读取）
         access_token = create_access_token(
             data={
                 "sub": str(authenticated_user["id"]),
-                "username": authenticated_user["username"]
+                "username": authenticated_user["username"],
+                "role": authenticated_user.get("role"),
             }
         )
-        
+
         return {
             "access_token": access_token,
             "token_type": "bearer",
-            "expires_in": 3600
+            "expires_in": 3600,
+            "role": authenticated_user.get("role"),
         }
     
     except HTTPException:
@@ -161,3 +168,12 @@ async def change_password(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="修改密码失败"
         )
+
+
+@router.get("/users", response_model=list)
+async def list_users(current_user: dict = Depends(require_roles(ROLE_ADMIN))):
+    """列出所有用户（仅管理员）—— RBAC 权限演示接口。
+
+    admin 登录可拿到完整用户列表；viewer / analyst 调用会返回 403。
+    """
+    return list_all_users()

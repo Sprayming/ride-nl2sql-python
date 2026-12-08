@@ -206,11 +206,20 @@ class OrchestratorAgent(BaseAgent):
     async def process(self, message: Message) -> Optional[Message]:
         """处理任务"""
         self.log(f"收到任务: {message.content.get('question', '')[:50]}...")
-        
+
+        # execution_id 用 conversation_id：本次编排的所有 journal 事件都挂在它下面，
+        # 进程崩溃后凭它 recover 出「上次跑到哪一步」。
+        from app.agent.journal import execution_journal
+        execution_id = message.conversation_id
+        actor = (message.content.get("approval") or {}).get("actor", "")
+        execution_journal.start_execution(
+            execution_id, actor=actor, question=message.content.get("question", "")
+        )
+
         # 1. 分析任务，制定计划
         plan = await self._create_plan(message)
         self.shared_memory.set("current_plan", plan)
-        
+
         # 2. 按顺序执行各Agent
         results = {}
         for step in plan["steps"]:
@@ -218,9 +227,10 @@ class OrchestratorAgent(BaseAgent):
             if agent_name not in self.agents:
                 self.log(f"Agent不存在: {agent_name}", "warning")
                 continue
-            
+
             agent = self.agents[agent_name]
-            
+            execution_journal.step_started(execution_id, agent_name)
+
             # 发送任务给Agent
             task_msg = self.send_message(
                 receiver=agent_name,
@@ -228,15 +238,39 @@ class OrchestratorAgent(BaseAgent):
                 content={
                     "task": step["task"],
                     "context": self.shared_memory.get_all(),
-                    "depends_on": step.get("depends_on", [])
+                    "depends_on": step.get("depends_on", []),
+                    # 透传审批参数（confirm 指纹 + actor），供 SQLAgent 判定
+                    "approval": message.content.get("approval", {}),
                 },
                 conversation_id=message.conversation_id
             )
-            
+
             # 等待Agent处理并返回结果
             result = await agent.process(task_msg)
+            if result and result.content.get("approval_required"):
+                # 审批中断：记 blocked + 编排挂起，等待人工确认后凭指纹续跑
+                execution_journal.step_blocked(
+                    execution_id, agent_name,
+                    detail=result.content.get("approval_reason", ""),
+                )
+                execution_journal.finish_execution(
+                    execution_id, status="needs_approval",
+                    detail=result.content.get("approval_reason", ""),
+                )
+                self.shared_memory.set("final_result", result.content)
+                return Message(
+                    sender=self.name,
+                    receiver="user",
+                    msg_type=MessageType.STATUS,
+                    content=result.content,
+                    conversation_id=message.conversation_id,
+                )
             if result and result.msg_type == MessageType.ERROR:
                 # 上游失败后停止编排，避免把空数据包装成成功报告
+                execution_journal.step_failed(
+                    execution_id, agent_name, error=result.content.get("error", "")
+                )
+                execution_journal.finish_execution(execution_id, status="error", detail=agent_name)
                 error_result = {
                     "error": result.content.get("error", "Agent 执行失败"),
                     "failed_agent": agent_name,
@@ -251,14 +285,16 @@ class OrchestratorAgent(BaseAgent):
                     conversation_id=message.conversation_id
                 )
             if result:
+                execution_journal.step_finished(execution_id, agent_name)
                 results[agent_name] = result.content
                 self.shared_memory.set(f"result_{agent_name}", result.content)
                 self.task_results[agent_name] = result.content
-        
+
         # 3. 整合结果
         final_result = self._integrate_results(results)
         self.shared_memory.set("final_result", final_result)
-        
+        execution_journal.finish_execution(execution_id, status="done")
+
         # 4. 返回最终结果
         return Message(
             sender=self.name,
@@ -267,7 +303,7 @@ class OrchestratorAgent(BaseAgent):
             content=final_result,
             conversation_id=message.conversation_id
         )
-    
+
     async def _create_plan(self, message: Message) -> Dict:
         """创建执行计划"""
         question = message.content.get("question", "")

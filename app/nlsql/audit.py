@@ -9,6 +9,8 @@ from pathlib import Path
 
 from loguru import logger
 
+from app.monitoring.trace import get_trace_id
+
 BASE_DIR = Path(__file__).resolve().parent.parent.parent
 DEFAULT_AUDIT_DIR = BASE_DIR / "data" / "audit"
 
@@ -29,6 +31,7 @@ def audit_sql_write(
     path = Path(os.getenv("NL2SQL_AUDIT_DIR") or DEFAULT_AUDIT_DIR) / "sql_writes.jsonl"
     record = {
         "timestamp": datetime.now().isoformat(timespec="seconds"),
+        "trace_id": get_trace_id(),
         "actor": actor,
         "status": status,
         "affected_rows": affected_rows,

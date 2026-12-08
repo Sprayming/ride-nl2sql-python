@@ -14,7 +14,8 @@ from app.analysis.interpreter import interpret
 from app.analysis.recommender import recommend
 from app.security.validators import sanitize_input, validate_question
 from app.security.error_handlers import ValidationError, DatabaseError, LLMError
-from app.auth.dependencies import get_current_user_optional
+from app.auth.dependencies import get_current_user_optional, require_roles
+from app.auth.models import ROLE_OPERATOR, ROLE_ANALYST
 
 router = APIRouter(prefix="/api/query", tags=["Query"])
 
@@ -126,7 +127,7 @@ async def natural_language_query(request: QueryRequest):
         raise HTTPException(status_code=500, detail="查询失败，请稍后重试")
 
 
-@router.post("/write")
+@router.post("/write", dependencies=[Depends(require_roles(ROLE_OPERATOR))])
 async def write_sql(request: SQLWriteRequest, user=Depends(get_current_user_optional)):
     """执行单条写入 SQL（INSERT / UPDATE / DELETE）。
 
@@ -145,7 +146,7 @@ async def write_sql(request: SQLWriteRequest, user=Depends(get_current_user_opti
         ) from exc
 
 
-@router.post("/write/rollback")
+@router.post("/write/rollback", dependencies=[Depends(require_roles(ROLE_OPERATOR))])
 async def rollback_sql(request: SQLRollbackRequest, user=Depends(get_current_user_optional)):
     """按 audit_id 把 UPDATE / DELETE 的旧值写回（需 confirm=true）。"""
     actor = "anonymous"
@@ -160,31 +161,53 @@ async def rollback_sql(request: SQLRollbackRequest, user=Depends(get_current_use
         ) from exc
 
 
-@router.post("/multi-agent")
-async def multi_agent_query(request: QueryRequest):
+@router.post("/multi-agent", dependencies=[Depends(require_roles(ROLE_ANALYST))])
+async def multi_agent_query(request: QueryRequest, user=Depends(get_current_user_optional)):
     """多Agent协作查询接口"""
     from app.agent.orchestrator import multi_agent_orchestrator
-    
+
     start = time.perf_counter()
-    
+
     try:
         # 输入验证
         question = sanitize_input(request.question)
         is_valid, error_msg = validate_question(question)
         if not is_valid:
             raise ValidationError(error_msg, "INVALID_QUESTION")
-        
-        # 多Agent处理
-        result = await multi_agent_orchestrator.process(question)
-        
+
+        actor = "anonymous"
+        if user:
+            actor = str(user.get("username") or user.get("email") or user.get("id") or "anonymous")
+
+        # 多Agent处理：confirm 为审批指纹时走「确认执行」分支
+        result = await multi_agent_orchestrator.process(question, confirm=request.confirm, actor=actor)
+
         elapsed = (time.perf_counter() - start) * 1000
-        
+
+        # 审批中断：返回待确认信息，前端弹卡后凭指纹重试
+        if result.get("stage") == "needs_approval":
+            approval = result.get("result", {})
+            return {
+                "question": question,
+                "execution_id": result.get("execution_id"),
+                "stage": "needs_approval",
+                "sql": approval.get("sql", ""),
+                "fingerprint": approval.get("fingerprint", ""),
+                "approval_reason": approval.get("approval_reason", ""),
+                "approval_detail": approval.get("approval_detail", ""),
+                "data": [],
+                "latency_ms": round(elapsed, 2),
+                "execution_mode": "multi-agent",
+                "message": "该查询需要人工确认后执行",
+            }
+
         # 提取结果；完整分析与报告结构供独立工作台展示。
         agent_result = result.get("result", {})
         shared_context = result.get("shared_context", {})
-        
+
         return {
             "question": question,
+            "execution_id": result.get("execution_id"),
             "sql": agent_result.get("sql", ""),
             "summary": agent_result.get("summary", ""),
             "insight": agent_result.get("analysis", ""),
@@ -203,7 +226,7 @@ async def multi_agent_query(request: QueryRequest):
             "error": result.get("error"),
             "execution_mode": "multi-agent"
         }
-    
+
     except (ValidationError, DatabaseError, LLMError):
         raise
     except Exception as e:
@@ -222,3 +245,17 @@ async def get_agent_status():
     except Exception as e:
         logger.error("获取Agent状态失败: {}", e)
         raise HTTPException(status_code=500, detail="获取状态失败")
+
+
+@router.get("/execution/{execution_id}", dependencies=[Depends(require_roles(ROLE_ANALYST))])
+async def get_execution(execution_id: str):
+    """查询某次多 Agent 编排的执行 journal：每个步骤状态 + 可恢复点。
+
+    进程崩溃后，凭 execution_id 重放事件即可知道「上次跑到哪、从哪恢复」。
+    """
+    from app.agent.journal import execution_journal
+
+    report = execution_journal.recover(execution_id)
+    if report["event_count"] == 0:
+        raise HTTPException(status_code=404, detail="未找到该执行的 journal 记录")
+    return report

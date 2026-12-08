@@ -43,6 +43,16 @@ class Settings(BaseSettings):
     sql_write_enabled: bool = False
     sql_write_max_affected_rows: int = 1000
 
+    # 身份令牌：签名密钥只从环境变量注入，源码内不保留可用默认值
+    jwt_secret: str = ""
+    jwt_algorithm: str = "HS256"
+    jwt_expire_minutes: int = 60
+    # 浏览器跨域白名单，逗号分隔；只放行明确列出的来源
+    cors_origins: str = "http://localhost:8001,http://127.0.0.1:8001"
+
+    # 限流开关：生产默认开启；测试环境关闭，避免 TestClient 同 IP 密集调用被误限流
+    rate_limit_enabled: bool = True
+
     debug: bool = True
 
     model_config = SettingsConfigDict(

@@ -10,16 +10,24 @@
 from typing import Optional, Dict, Any, List
 import json
 import os
+import time
 from loguru import logger
 from openai import OpenAI
 
 from app import llm_usage
 from app.agent.base import BaseAgent, AgentRole, Message, MessageType, SharedMemory
 from app.config import settings
+from app.monitoring.metrics import record_llm_call
 from app.nlsql.schema_parser import describe_tables
 from app.nlsql.sql_generator import generate_sql
 from app.nlsql.sql_executor import run_sql
 from app.security.validators import validate_question
+from app.agent.approval import (
+    assess_risk,
+    approval_store,
+    audit_policy_decision,
+    sql_fingerprint,
+)
 
 
 # ========== AnalysisAgent LLM 辅助（P0：深度分析 + 洞察生成） ==========
@@ -88,6 +96,7 @@ def _agent_llm_json(system_prompt: str, user_prompt: str, *, switch: str = "ANAL
     kwargs: Dict[str, Any] = {}
     if settings.llm_json_mode:
         kwargs["response_format"] = {"type": "json_object"}
+    started = time.perf_counter()
     try:
         response = client.chat.completions.create(
             model=settings.llm_model,
@@ -102,19 +111,31 @@ def _agent_llm_json(system_prompt: str, user_prompt: str, *, switch: str = "ANAL
         )
     except Exception:
         if not kwargs:
+            record_llm_call("error", time.perf_counter() - started)
             raise
         # 平台不支持 response_format 时，去掉该参数重试一次
-        response = client.chat.completions.create(
-            model=settings.llm_model,
-            messages=[
-                {"role": "system", "content": system_prompt},
-                {"role": "user", "content": user_prompt},
-            ],
-            temperature=settings.llm_temperature,
-            max_tokens=800,
-            timeout=15,
-        )
-    llm_usage.record(getattr(response, "usage", None))
+        try:
+            response = client.chat.completions.create(
+                model=settings.llm_model,
+                messages=[
+                    {"role": "system", "content": system_prompt},
+                    {"role": "user", "content": user_prompt},
+                ],
+                temperature=settings.llm_temperature,
+                max_tokens=800,
+                timeout=15,
+            )
+        except Exception:
+            record_llm_call("error", time.perf_counter() - started)
+            raise
+    usage = getattr(response, "usage", None)
+    llm_usage.record(usage)
+    record_llm_call(
+        "success",
+        time.perf_counter() - started,
+        int(getattr(usage, "prompt_tokens", 0) or 0),
+        int(getattr(usage, "completion_tokens", 0) or 0),
+    )
     return _parse_json_text(response.choices[0].message.content or "")
 
 
@@ -139,9 +160,13 @@ class SQLAgent(BaseAgent):
         task = message.content.get("task", "")
         context = message.content.get("context", {})
         question = context.get("current_plan", {}).get("question", task)
-        
+        # 审批闸参数由端点经 orchestrator 透传；confirm 为指纹时表示「确认执行」
+        approval = message.content.get("approval", {}) or {}
+        approval_confirm = approval.get("confirm")
+        actor = str(approval.get("actor") or "anonymous")
+
         self.log(f"开始处理SQL任务: {question[:50]}...")
-        
+
         try:
             self.begin_step("validate_question")
             is_valid, error_msg = validate_question(question)
@@ -150,34 +175,108 @@ class SQLAgent(BaseAgent):
             if not is_valid:
                 return self._create_error_response(message, error_msg)
 
-            # 1. 自主决策：分析问题，确定查询策略
-            self.begin_step("analyze_strategy")
-            strategy = self._analyze_query_strategy(question)
-            self.end_step("analyze_strategy")
-            self.log(f"查询策略: {strategy['approach']}")
-            
-            # 2. 生成SQL
-            self.begin_step("generate_sql")
-            sql, explanation = generate_sql(question)
-            self.end_step("generate_sql", "ok" if sql else "error", "" if sql else "无法生成SQL")
-            
-            if not sql:
-                return self._create_error_response(message, "无法生成SQL")
-            
-            # 3. 自主决策：是否需要优化
-            optimized = self._should_optimize(sql) or bool(strategy.get("needs_optimization"))
-            if optimized:
-                self.begin_step("optimize_sql")
-                sql = self._optimize_sql(sql)
-                self.end_step("optimize_sql")
-                self.log("SQL已优化")
-            
-            # 4. 执行SQL
+            sql = ""
+            explanation = ""
+            strategy: Dict = {"approach": "direct"}
+            optimized = False
+
+            if approval_confirm:
+                # ===== 确认请求：执行冻结计划，跳过重新生成 =====
+                self.begin_step("approval_gate")
+                frozen = approval_store.fetch(approval_confirm)
+                if not frozen:
+                    self.end_step("approval_gate", "error", "approval_expired")
+                    audit_policy_decision(
+                        actor=actor, sql="", decision="rejected",
+                        reason="approval_expired", fingerprint=approval_confirm,
+                        detail="审批计划不存在或已过期",
+                    )
+                    return self._create_error_response(message, "审批计划不存在或已过期，请重新生成查询")
+                if sql_fingerprint(frozen.get("sql", "")) != approval_confirm:
+                    self.end_step("approval_gate", "error", "fingerprint_mismatch")
+                    audit_policy_decision(
+                        actor=actor, sql=frozen.get("sql", ""), decision="rejected",
+                        reason="fingerprint_mismatch", fingerprint=approval_confirm,
+                        detail="审批指纹校验失败，计划可能被篡改",
+                    )
+                    return self._create_error_response(message, "审批指纹校验失败，计划可能被篡改")
+                # 执行冻结的 SQL：不信任本次重新生成的结果，保证展示与执行一致
+                sql = frozen["sql"]
+                explanation = frozen.get("explanation", "")
+                approval_store.consume(approval_confirm)
+                audit_policy_decision(
+                    actor=actor, sql=sql, decision="approved",
+                    reason=frozen.get("reason", ""), fingerprint=approval_confirm,
+                )
+                self.end_step("approval_gate")
+                self.log(f"执行已确认的审批计划 [{frozen.get('reason', '')}]")
+            else:
+                # ===== 首次请求：生成 -> 优化 -> 审批闸 =====
+                self.begin_step("analyze_strategy")
+                strategy = self._analyze_query_strategy(question)
+                self.end_step("analyze_strategy")
+                self.log(f"查询策略: {strategy['approach']}")
+
+                self.begin_step("generate_sql")
+                sql, explanation = generate_sql(question)
+                self.end_step("generate_sql", "ok" if sql else "error", "" if sql else "无法生成SQL")
+
+                if not sql:
+                    return self._create_error_response(message, "无法生成SQL")
+
+                optimized = self._should_optimize(sql) or bool(strategy.get("needs_optimization"))
+                if optimized:
+                    self.begin_step("optimize_sql")
+                    sql = self._optimize_sql(sql)
+                    self.end_step("optimize_sql")
+                    self.log("SQL已优化")
+
+                # 审批闸：用最终（优化后）的 SQL 判定风险
+                self.begin_step("approval_gate")
+                verdict = assess_risk(sql)
+                if verdict.decision == "rejected":
+                    self.end_step("approval_gate", "error", verdict.reason)
+                    audit_policy_decision(
+                        actor=actor, sql=sql, decision="rejected",
+                        reason=verdict.reason, detail=verdict.detail,
+                    )
+                    return self._create_error_response(message, verdict.detail or "SQL 被拒绝")
+                if verdict.decision == "needs_approval":
+                    fp = approval_store.freeze(question, sql, explanation, verdict.reason)
+                    audit_policy_decision(
+                        actor=actor, sql=sql, decision="needs_approval",
+                        reason=verdict.reason, fingerprint=fp, detail=verdict.detail,
+                    )
+                    self.end_step("approval_gate", "blocked", verdict.reason)
+                    self.log(f"查询需人工确认 [{verdict.reason}]，已冻结计划")
+                    return Message(
+                        sender=self.name,
+                        receiver=message.sender,
+                        msg_type=MessageType.STATUS,
+                        content={
+                            "approval_required": True,
+                            "stage": "needs_approval",
+                            "sql": sql,
+                            "explanation": explanation,
+                            "fingerprint": fp,
+                            "approval_reason": verdict.reason,
+                            "approval_detail": verdict.detail,
+                            "question": question,
+                        },
+                        conversation_id=message.conversation_id,
+                    )
+                # allow：直接放行
+                audit_policy_decision(
+                    actor=actor, sql=sql, decision="allow",
+                    reason=verdict.reason, fingerprint=sql_fingerprint(sql),
+                )
+                self.end_step("approval_gate")
+
+            # ===== 共用：执行 SQL =====
             self.begin_step("execute_sql")
             rows, columns = run_sql(sql, strict=True)
             self.end_step("execute_sql")
-            
-            # 5. 自主决策：是否需要采样
+
             original_count = len(rows)
             sampled = original_count > 100
             if sampled:
@@ -185,7 +284,7 @@ class SQLAgent(BaseAgent):
                 rows = rows[:100]
                 self.end_step("sample")
                 self.log(f"结果采样: {original_count} -> {len(rows)} 条")
-            
+
             result = {
                 "sql": sql,
                 "explanation": explanation,
@@ -195,24 +294,24 @@ class SQLAgent(BaseAgent):
                 "original_row_count": original_count,
                 "sampled": sampled,
                 "strategy": strategy,
-                "optimized": optimized
+                "optimized": optimized,
             }
-            
+
             self.shared_memory.set("sql_result", result)
-            
+
             return Message(
                 sender=self.name,
                 receiver=message.sender,
                 msg_type=MessageType.RESULT,
                 content=result,
-                conversation_id=message.conversation_id
+                conversation_id=message.conversation_id,
             )
-            
+
         except Exception as e:
             self.fail_open_steps(str(e))
             self.log(f"SQL处理失败: {e}", "error")
             return self._create_error_response(message, str(e))
-    
+
     def _analyze_query_strategy(self, question: str) -> Dict:
         """自主分析查询策略"""
         question_lower = question.lower()

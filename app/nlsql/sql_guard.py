@@ -179,8 +179,8 @@ def guard_sql(sql: str, *, max_rows: int = 200, allow_write: bool = False) -> Gu
     if not sql:
         return GuardResult(ok=False, reason="empty_sql", detail="SQL 为空")
 
-    from app.db.connection import is_mysql
-    dialect = "mysql" if is_mysql() else "sqlite"
+    from app.db.connection import sqlglot_dialect
+    dialect = sqlglot_dialect()
     try:
         statements = [s for s in sqlglot.parse(sql, read=dialect) if s is not None]
     except sqlglot.errors.ParseError as exc:

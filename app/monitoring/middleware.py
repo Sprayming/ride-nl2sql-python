@@ -3,6 +3,26 @@ from starlette.middleware.base import BaseHTTPMiddleware
 import time
 from loguru import logger
 from app.monitoring.metrics import record_request
+from app.monitoring.trace import new_trace_id, reset_trace_id, set_trace_id
+
+
+class TraceMiddleware(BaseHTTPMiddleware):
+    """为每个请求分配 trace id，并随响应头回写；上游传了 X-Trace-Id 就沿用。
+
+    注册顺序放在最后，成为最外层，保证其余中间件打印的日志也能取到同一个 id。
+    """
+
+    HEADER = "X-Trace-Id"
+
+    async def dispatch(self, request: Request, call_next):
+        trace_id = request.headers.get(self.HEADER) or new_trace_id()
+        token = set_trace_id(trace_id)
+        try:
+            response = await call_next(request)
+            response.headers[self.HEADER] = trace_id
+            return response
+        finally:
+            reset_trace_id(token)
 
 
 class MonitoringMiddleware(BaseHTTPMiddleware):

@@ -22,22 +22,29 @@ from app.history.database import (
     delete_query_history,
     get_query_stats
 )
-from app.auth.dependencies import get_current_user_optional
+from app.auth.dependencies import get_current_user, require_roles
+from app.auth.models import ROLE_ADMIN, ROLE_OPERATOR
 
 router = APIRouter(prefix="/api/history", tags=["Query History"])
 
 
+def _identity(current_user: dict) -> tuple[Optional[int], bool]:
+    """返回 (user_id, is_admin)：归属人只从登录态取，不信任请求体。"""
+    return current_user.get("id"), current_user.get("role") == ROLE_ADMIN
+
+
 @router.post("/", response_model=QueryHistoryResponse, status_code=201)
-async def create_history(history: QueryHistoryCreate):
-    """创建查询历史记录"""
+async def create_history(history: QueryHistoryCreate, current_user: dict = Depends(get_current_user)):
+    """创建查询历史记录；归属人由登录态写入"""
     try:
+        user_id, is_admin = _identity(current_user)
         history_dict = history.model_dump()
-        history_id = create_query_history(history_dict)
+        history_id = create_query_history(history_dict, user_id=user_id)
         
         if history_id is None:
             raise HTTPException(status_code=500, detail="创建查询历史失败")
         
-        created = get_query_history(history_id)
+        created = get_query_history(history_id, user_id=user_id, is_admin=is_admin)
         return created
     except HTTPException:
         raise
@@ -52,16 +59,20 @@ async def list_history(
     page_size: int = Query(20, ge=1, le=100, description="每页数量"),
     status: Optional[str] = Query(None, description="状态筛选"),
     is_favorite: Optional[bool] = Query(None, description="收藏筛选"),
-    search: Optional[str] = Query(None, description="搜索关键词")
+    search: Optional[str] = Query(None, description="搜索关键词"),
+    current_user: dict = Depends(get_current_user),
 ):
-    """列出查询历史"""
+    """列出查询历史；普通用户只能看到自己的记录"""
     try:
+        user_id, is_admin = _identity(current_user)
         items, total = list_query_history(
             page=page,
             page_size=page_size,
             status=status,
             is_favorite=is_favorite,
-            search=search
+            search=search,
+            user_id=user_id,
+            is_admin=is_admin,
         )
         
         return QueryHistoryListResponse(
@@ -76,10 +87,11 @@ async def list_history(
 
 
 @router.get("/stats")
-async def get_stats():
-    """获取查询统计"""
+async def get_stats(current_user: dict = Depends(get_current_user)):
+    """获取查询统计（普通用户只统计自己的记录）"""
     try:
-        stats = get_query_stats()
+        user_id, is_admin = _identity(current_user)
+        stats = get_query_stats(user_id=user_id, is_admin=is_admin)
         return stats
     except Exception as e:
         logger.error("获取查询统计失败: {}", e)
@@ -87,10 +99,11 @@ async def get_stats():
 
 
 @router.get("/{history_id}", response_model=QueryHistoryResponse)
-async def get_history(history_id: int):
-    """获取单条查询历史"""
+async def get_history(history_id: int, current_user: dict = Depends(get_current_user)):
+    """获取单条查询历史；非本人记录按不存在处理"""
     try:
-        history = get_query_history(history_id)
+        user_id, is_admin = _identity(current_user)
+        history = get_query_history(history_id, user_id=user_id, is_admin=is_admin)
         
         if history is None:
             raise HTTPException(status_code=404, detail="查询历史不存在")
@@ -103,11 +116,12 @@ async def get_history(history_id: int):
         raise HTTPException(status_code=500, detail="获取查询历史失败")
 
 
-@router.put("/{history_id}/favorite")
-async def toggle_history_favorite(history_id: int):
-    """切换收藏状态"""
+@router.put("/{history_id}/favorite", dependencies=[Depends(require_roles(ROLE_OPERATOR))])
+async def toggle_history_favorite(history_id: int, current_user: dict = Depends(get_current_user)):
+    """切换收藏状态；非本人记录按不存在处理"""
     try:
-        new_status = toggle_favorite(history_id)
+        user_id, is_admin = _identity(current_user)
+        new_status = toggle_favorite(history_id, user_id=user_id, is_admin=is_admin)
         
         if new_status is None:
             raise HTTPException(status_code=404, detail="查询历史不存在")
@@ -124,11 +138,12 @@ async def toggle_history_favorite(history_id: int):
         raise HTTPException(status_code=500, detail="切换收藏状态失败")
 
 
-@router.delete("/{history_id}")
-async def delete_history(history_id: int):
-    """删除查询历史"""
+@router.delete("/{history_id}", dependencies=[Depends(require_roles(ROLE_OPERATOR))])
+async def delete_history(history_id: int, current_user: dict = Depends(get_current_user)):
+    """删除查询历史；非本人记录不删除"""
     try:
-        success = delete_query_history(history_id)
+        user_id, is_admin = _identity(current_user)
+        success = delete_query_history(history_id, user_id=user_id, is_admin=is_admin)
         
         if not success:
             raise HTTPException(status_code=404, detail="查询历史不存在")
@@ -145,19 +160,23 @@ async def delete_history(history_id: int):
 async def export_history(
     format: ExportFormat,
     query_ids: Optional[List[int]] = Query(None, description="指定导出的记录ID"),
-    include_metadata: bool = Query(True, description="是否包含元数据")
+    include_metadata: bool = Query(True, description="是否包含元数据"),
+    current_user: dict = Depends(get_current_user),
 ):
-    """导出查询历史"""
+    """导出查询历史；只导出当前用户可见的记录"""
     try:
+        user_id, is_admin = _identity(current_user)
         # 获取要导出的数据
         if query_ids:
             items = []
             for qid in query_ids:
-                item = get_query_history(qid)
+                item = get_query_history(qid, user_id=user_id, is_admin=is_admin)
                 if item:
                     items.append(item)
         else:
-            items, _ = list_query_history(page=1, page_size=10000)
+            items, _ = list_query_history(
+                page=1, page_size=10000, user_id=user_id, is_admin=is_admin
+            )
         
         if not items:
             raise HTTPException(status_code=404, detail="没有可导出的数据")

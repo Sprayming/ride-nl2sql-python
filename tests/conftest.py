@@ -8,6 +8,15 @@ sys.path.insert(0, str(Path(__file__).parent.parent))
 
 from app.config import Settings
 
+
+@pytest.fixture(autouse=True)
+def _disable_rate_limit(monkeypatch):
+    """测试用 TestClient 同 IP 密集调用，关闭全局限流避免互相误伤（生产默认开启）。
+
+    限流的核心逻辑由 tests/test_ratelimit.py 直接测 _allow 覆盖，不依赖本开关。
+    """
+    monkeypatch.setattr("app.config.settings.rate_limit_enabled", False)
+
 @pytest.fixture(scope="session")
 def test_settings():
     """测试配置"""

@@ -10,9 +10,20 @@ import sqlite3
 
 import pytest
 
+from app.config import settings
 from app.db import connection as conn_mod
 from app.nlsql.sql_executor import SQLExecutionError, run_sql, validate_sql
 from app.nlsql.sql_guard import guard_sql
+
+
+@pytest.fixture(autouse=True)
+def _force_sqlite_dialect(monkeypatch):
+    """本文件的 LIMIT 断言与表白名单都基于 sqlite 方言 + 本地 schema。
+
+    settings.db_driver 是全局可变状态，会被 test_db_dialects 等用例反复改写；
+    这里固定为 sqlite，让本文件的判定与执行顺序无关（此前依赖顺序，属偶发）。
+    """
+    monkeypatch.setattr(settings, "db_driver", "sqlite")
 
 
 class TestGuardRejects:
@@ -118,7 +129,7 @@ class TestReadonlyExecution:
         conn.commit()
         conn.close()
         monkeypatch.setattr(conn_mod, "DB_PATH", db)
-        monkeypatch.setattr(conn_mod, "is_mysql", lambda: False)
+        monkeypatch.setattr(settings, "db_driver", "sqlite")
         return db
 
     def test_select_works(self, temp_db):

@@ -13,7 +13,7 @@ from pathlib import Path
 import sqlglot
 from sqlglot import exp
 
-from app.db.connection import execute_warehouse_sql, primary_key_columns, is_mysql
+from app.db.connection import execute_warehouse_sql, primary_key_columns, sqlglot_dialect
 
 BASE_DIR = Path(__file__).resolve().parent.parent.parent
 DEFAULT_SNAPSHOT_DIR = BASE_DIR / "data" / "audit" / "snapshots"
@@ -33,7 +33,7 @@ def _snapshot_dir() -> Path:
 
 def describe_write(sql: str) -> dict:
     """解析写入 SQL，返回目标表、WHERE、是否为 INSERT。"""
-    dialect = "mysql" if is_mysql() else "sqlite"
+    dialect = sqlglot_dialect()
     node = sqlglot.parse_one(sql, read=dialect)
 
     if isinstance(node, exp.Insert):

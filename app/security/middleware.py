@@ -5,6 +5,8 @@ import re
 import time
 from loguru import logger
 
+from app.config import settings
+
 
 class SecurityHeadersMiddleware(BaseHTTPMiddleware):
     """安全头中间件"""
@@ -17,7 +19,11 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
         response.headers["X-Frame-Options"] = "DENY"
         response.headers["X-XSS-Protection"] = "1; mode=block"
         response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
-        response.headers["Content-Security-Policy"] = "default-src 'self'"
+        # 现有静态页使用内嵌 script/style 与 onclick；仅放行内联代码，其他资源仍限同源
+        response.headers["Content-Security-Policy"] = (
+            "default-src 'self'; script-src 'self' 'unsafe-inline'; "
+            "style-src 'self' 'unsafe-inline'; img-src 'self' data:"
+        )
         
         return response
 
@@ -42,18 +48,36 @@ class RequestSizeLimitMiddleware(BaseHTTPMiddleware):
 
 
 class RateLimitMiddleware(BaseHTTPMiddleware):
-    """速率限制中间件"""
-    
+    """速率限制中间件。
+
+    优先用 Redis 做固定窗口计数：多实例/多 worker 共享同一份计数，
+    限流阈值在集群内才真正生效（内存方案各进程各记各的，阈值会被放大 N 倍）。
+    Redis 未配置或出错时降级为进程内存计数，单进程仍有效、不拒全站请求。
+    """
+
     def __init__(self, app, requests_per_minute: int = 60):
         super().__init__(app)
         self.requests_per_minute = requests_per_minute
-        self.requests = {}  # IP -> [timestamp, ...]
-    
-    async def dispatch(self, request: Request, call_next):
-        client_ip = request.client.host
-        current_time = time.time()
-        
-        # 清理过期记录
+        self.requests = {}  # 内存降级：IP -> [timestamp, ...]
+
+    def _allow(self, client_ip: str, current_time: float) -> bool:
+        """判断该 IP 本次请求是否放行。Redis 可用走 Redis，否则走内存。"""
+        from app.nlsql.semantic.redis_runtime import get_redis
+
+        client = get_redis()
+        if client is not None:
+            try:
+                # 固定窗口：每分钟一个桶，INCR 计数，首次写入时设过期
+                window = int(current_time // 60)
+                key = f"ride:ratelimit:{client_ip}:{window}"
+                count = client.incr(key)
+                if count == 1:
+                    client.expire(key, 60)
+                return count <= self.requests_per_minute
+            except Exception as exc:  # noqa: BLE001 —— Redis 故障不该拒掉全站请求
+                logger.warning("Redis 限流失败，降级为内存限流: {}", exc)
+
+        # 内存降级：清理过期记录后按分钟窗口判定
         if client_ip in self.requests:
             self.requests[client_ip] = [
                 t for t in self.requests[client_ip]
@@ -61,17 +85,23 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
             ]
         else:
             self.requests[client_ip] = []
-        
-        # 检查速率限制
+
         if len(self.requests[client_ip]) >= self.requests_per_minute:
+            return False
+        self.requests[client_ip].append(current_time)
+        return True
+
+    async def dispatch(self, request: Request, call_next):
+        # 限流可开关：测试/演示环境可关闭，避免同 IP 密集调用被误限流
+        if not settings.rate_limit_enabled:
+            return await call_next(request)
+        client_ip = request.client.host
+        if not self._allow(client_ip, time.time()):
             return JSONResponse(
                 status_code=429,
                 content={"detail": "请求过于频繁，请稍后再试"}
             )
-        
-        # 记录请求
-        self.requests[client_ip].append(current_time)
-        
+
         return await call_next(request)
 
 

@@ -6,6 +6,13 @@ from app.models import AnalysisResult
 
 client = TestClient(app)
 
+# 业务接口已要求登录：这里给测试 client 默认挂 admin token，
+# 让本文件的业务逻辑测试聚焦功能正确性，鉴权由 tests/test_rbac.py 专门覆盖。
+def _admin_token():
+    resp = client.post("/api/auth/login", json={"username": "admin", "password": "Admin@123"})
+    return resp.json()["access_token"]
+client.headers.update({"Authorization": "Bearer " + _admin_token()})
+
 class TestQueryAPI:
     """测试查询API"""
     

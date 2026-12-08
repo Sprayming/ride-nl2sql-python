@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>登录 · 网约车数据分析系统</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      min-height: 100vh; display: flex; align-items: center; justify-content: center;
+    }
+    .card {
+      background: #fff; border-radius: 14px; padding: 36px 32px; width: 360px;
+      box-shadow: 0 12px 40px rgba(0,0,0,.2);
+    }
+    h1 { font-size: 20px; color: #1a202c; margin-bottom: 4px; text-align: center; }
+    .sub { font-size: 12px; color: #718096; text-align: center; margin-bottom: 24px; }
+    label { display: block; font-size: 13px; color: #4a5568; margin: 12px 0 6px; }
+    input {
+      width: 100%; padding: 10px 12px; border: 1px solid #e2e8f0; border-radius: 8px;
+      font-size: 14px; outline: none; transition: border-color .2s;
+    }
+    input:focus { border-color: #667eea; }
+    button {
+      width: 100%; margin-top: 18px; padding: 11px; border: none; border-radius: 8px;
+      background: #667eea; color: #fff; font-size: 15px; cursor: pointer; transition: background .2s;
+    }
+    button:hover { background: #5568d3; }
+    .chips { display: flex; gap: 6px; margin-top: 14px; flex-wrap: wrap; }
+    .chip {
+      flex: 1; font-size: 11px; padding: 7px 4px; background: #f7fafc; color: #4a5568;
+      border: 1px solid #e2e8f0; border-radius: 6px; cursor: pointer; text-align: center;
+    }
+    .chip:hover { background: #edf2f7; border-color: #667eea; }
+    .error { color: #e53e3e; font-size: 12px; margin-top: 10px; min-height: 16px; }
+    .demo-box {
+      margin-top: 20px; padding: 12px; background: #f7fafc; border: 1px dashed #cbd5e0;
+      border-radius: 8px; font-size: 11px; color: #718096; line-height: 1.7;
+    }
+    .demo-box b { color: #2d3748; }
+    .back { display: block; text-align: center; margin-top: 16px; font-size: 12px; color: #a0aec0; text-decoration: none; }
+    .back:hover { color: #667eea; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>🚗 网约车数据分析系统</h1>
+    <div class="sub">RBAC 演示 · 请登录</div>
+
+    <form id="loginForm" onsubmit="return doLogin(event)">
+      <label for="username">账号</label>
+      <input type="text" id="username" value="admin" autocomplete="username" />
+      <label for="password">密码</label>
+      <input type="password" id="password" value="Admin@123" autocomplete="current-password" />
+      <button type="submit">登 录</button>
+    </form>
+
+    <div class="chips">
+      <div class="chip" onclick="fill('admin','Admin@123')">👑 管理员</div>
+      <div class="chip" onclick="fill('analyst','Analyst@123')">📊 分析师</div>
+      <div class="chip" onclick="fill('operator','Operator@123')">🛠 运营</div>
+      <div class="chip" onclick="fill('viewer','Viewer@123')">👁 只读</div>
+    </div>
+
+    <div class="error" id="err"></div>
+
+    <div class="demo-box">
+      <b>演示账号（已预置，启动即有）：</b><br>
+      admin / Admin@123 — 管理员，可看用户列表、清理任务<br>
+      analyst / Analyst@123 — 分析师，可多智能体分析<br>
+      operator / Operator@123 — 运营，可写入 SQL、删历史<br>
+      viewer / Viewer@123 — 只读，写操作与用户列表会被 403 拦截
+    </div>
+
+    <a class="back" href="/">← 返回首页</a>
+  </div>
+
+  <script>
+    const ACCOUNTS = {
+      admin:    { pwd: 'Admin@123' },
+      analyst:  { pwd: 'Analyst@123' },
+      operator: { pwd: 'Operator@123' },
+      viewer:   { pwd: 'Viewer@123' },
+    };
+    function fill(u, p) {
+      document.getElementById('username').value = u;
+      document.getElementById('password').value = p;
+      document.getElementById('err').textContent = '';
+    }
+    async function doLogin(e) {
+      e.preventDefault();
+      const err = document.getElementById('err');
+      err.textContent = '';
+      const username = document.getElementById('username').value.trim();
+      const password = document.getElementById('password').value;
+      try {
+        const r = await fetch('/api/auth/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ username, password }),
+        });
+        const data = await r.json();
+        if (!r.ok) {
+          err.textContent = (data && data.detail) ? data.detail : '登录失败';
+          return false;
+        }
+        localStorage.setItem('ride_token', data.access_token);
+        localStorage.setItem('ride_role', data.role || '');
+        location.href = '/';
+      } catch (ex) {
+        err.textContent = '网络错误：' + ex.message;
+      }
+      return false;
+    }
+  </script>
+</body>
+</html>
