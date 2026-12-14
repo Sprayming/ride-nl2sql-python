@@ -16,3 +16,6 @@ student.md
 # 语义会话 checkpoint（运行时产物）
 data/nlsql_sessions.db*
 backups/
+
+# 运行时审计产物（会话日志 / 策略决策 / 写入记录 / 快照），持续追加不入库
+data/audit/
