@@ -9,6 +9,7 @@
 
 from __future__ import annotations
 
+import re
 import time
 import uuid
 
@@ -25,6 +26,40 @@ from app.nlsql.write_snapshot import (
     load_snapshot,
     save_snapshot,
 )
+
+
+def _repair_llm_sql(sql: str) -> str | None:
+    """LLM 常见残缺模式修复，返回修复后的 SQL（无法识别时返回 None）。
+
+    当前能修的模式：
+    - WITH 子句头被砍：`... GROUP BY x ) SELECT ... FROM <cte> ...`
+      ↓ 补上 `WITH <cte> AS (... GROUP BY x)` 包裹内层。
+    """
+    # 孤立的 ) 紧接 SELECT，说明 CTE 的 WITH x AS ( 被截断了
+    orphan = re.search(r"\)\s+SELECT\b", sql, re.IGNORECASE)
+    if not orphan:
+        return None
+
+    before = sql[:orphan.start()].rstrip()
+    after = sql[orphan.end():].lstrip()
+    if before.endswith(")"):
+        before = before[:-1].rstrip()
+
+    if not before or not after:
+        return None
+
+    # 外层 SELECT 的 FROM 引用就是 CTE 名
+    cte_match = re.search(r"\bFROM\s+(\w+)\b", after, re.IGNORECASE)
+    if not cte_match:
+        return None
+    cte_name = cte_match.group(1)
+
+    # 内层得是一条完整 SELECT
+    if not re.search(r"^\s*SELECT\b", before, re.IGNORECASE):
+        return None
+
+    repaired = f"WITH {cte_name} AS (\n    {before}\n)\nSELECT {after}"
+    return repaired
 
 
 def check_sql(sql: str, *, allow_write: bool = False) -> GuardResult:
@@ -152,6 +187,25 @@ def run_rollback_sql(audit_id: str, *, actor: str = "anonymous", confirm: bool =
 def run_sql(sql: str, *, strict: bool = False) -> tuple[list[dict], list[str]]:
     """校验并执行 LLM SQL；用户查询链路用 strict=True，避免失败被伪装成空结果。"""
     result = check_sql(sql)
+
+    # parse_error 时对常见 LLM 残缺模式做一次自愈重试（WITH 头被砍等）
+    if not result.ok and result.reason == "parse_error":
+        repaired = _repair_llm_sql(sql)
+        if repaired:
+            repaired_result = check_sql(repaired)
+            if repaired_result.ok:
+                logger.warning(
+                    "闸门对 LLM 残缺 SQL 自愈成功（parse_error → 修复为完整 SQL），"
+                    "原 SQL 长度 {}，修复后长度 {}",
+                    len(sql), len(repaired),
+                )
+                result = repaired_result
+            else:
+                logger.warning(
+                    "LLM 残缺 SQL 自愈后闸门仍拒绝: {}",
+                    repaired_result.detail[:120],
+                )
+
     if not result.ok:
         message = f"SQL 被安全闸门拒绝 [{result.reason}]: {result.detail}"
         logger.warning(message)

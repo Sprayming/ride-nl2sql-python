@@ -11,16 +11,20 @@ ENV PYTHONUNBUFFERED=1
 # 两套连接逻辑在 app/db/connection.py 里都由 is_mysql() 分支，代码无需改动。
 ENV DB_DRIVER=sqlite
 
-# 安装系统依赖
-RUN apt-get update && apt-get install -y \
-    gcc \
-    && rm -rf /var/lib/apt/lists/*
-
 # 复制依赖文件
+# 去掉 pymssql：它只给 MSSQL 数据源用，Linux 下还得装 FreeTDS 头文件 + gcc 才能编译；
+# 本项目跑 SQLite / MySQL，用不到它。其余依赖在 cp311 都有预编译 wheel，无需装 gcc。
 COPY requirements.txt .
+RUN grep -viE '^pymssql' requirements.txt > /tmp/req.txt && mv /tmp/req.txt requirements.txt
+
+# pip 源可覆盖：国内服务器构建时传 --build-arg PIP_INDEX_URL=https://mirrors.aliyun.com/pypi/simple/
+ARG PIP_INDEX_URL=https://pypi.org/simple
+ARG PIP_TRUSTED_HOST=
 
 # 安装 Python 依赖
-RUN pip install --no-cache-dir -r requirements.txt
+RUN pip install --no-cache-dir -i "${PIP_INDEX_URL}" \
+        ${PIP_TRUSTED_HOST:+--trusted-host "${PIP_TRUSTED_HOST}"} \
+        -r requirements.txt
 
 # 复制应用代码
 COPY . .

@@ -253,7 +253,7 @@
 
 3. **启动服务**
    ```bash
-   # 默认启动 app + nginx，数据来自镜像内 SQLite 示例库
+   # 默认启动 app + nginx；数据源为 SQLite
    docker compose up -d --build
 
    # 需要监控栈时追加
@@ -264,7 +264,16 @@
    docker compose down
    ```
 
-   启动后访问 `http://<服务器IP>/`，默认账号 `admin@local` / `Admin@123`。
+   SQLite 数据源有两份数据，按文件是否存在自动选择：
+
+   | 文件位置（宿主机 → 容器） | 内容 | 何时生效 |
+   |---|---|---|
+   | `data/ride_platform.db` → `/ride-data-platform/data/ride_platform.db` | 数据中台真实四层数仓（ODS/DWD/DWS/ADS，约 222 万行） | 文件存在时优先使用，只读、跳过 schema 初始化 |
+   | 镜像内 `data/ride_hailing.db` | `scripts/generate_data.py` 生成的演示样本 | 数仓快照不存在时回退 |
+
+   要演示真实数据，把数据中台的 `data/ride_platform.db` 放到 `./data/` 再 `docker compose up -d` 即可，无需改代码或环境变量。此时仪表盘与自由 SQL 都会走 ADS 宽表（`ads_city_day_metric` / `ads_coupon_day_metric` / `ads_driver_day_metric`），数据日期范围为 2026-08-01 ~ 2026-10-08。
+
+   启动后访问 `http://<服务器IP>/`，默认账号 `admin` / `Admin@123`（用户名不是邮箱，邮箱 admin@local 仅作展示）。
 
 ## API文档
 

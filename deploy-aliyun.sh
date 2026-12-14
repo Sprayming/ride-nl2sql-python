@@ -91,7 +91,7 @@ ip="$(curl -s --max-time 3 ifconfig.me 2>/dev/null || true)"
 [ -n "$ip" ] || ip="<服务器公网IP>"
 echo
 echo "  访问地址 : http://${ip}/"
-echo "  登录账号 : admin@local / Admin@123"
+echo "  登录账号 : admin / Admin@123"
 echo "  查看日志 : $DC logs -f app"
 echo
 echo "  数据源确认："

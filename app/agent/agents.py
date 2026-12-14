@@ -11,6 +11,7 @@ from typing import Optional, Dict, Any, List
 import json
 import os
 import time
+import uuid
 from loguru import logger
 from openai import OpenAI
 
@@ -28,6 +29,53 @@ from app.agent.approval import (
     audit_policy_decision,
     sql_fingerprint,
 )
+
+
+def _plan_and_compile(question: str) -> tuple[str, list, str, dict]:
+    """优先受控链路（LLM 只输出 plan JSON → compiler 确定性编译），失败则 fallback。
+
+    **只返回 SQL + params，不执行** —— 调用方统一在 approval_gate 之后执行。
+
+    返回 (sql, params, explanation, plan_dict)。
+    - 受控链路有 params（compiler 用 ? 参数化，调用方需绑定）；
+    - 兜底链路 params=[]（LLM 直写 SQL，值已拼入字符串）。
+    """
+    from app.nlsql.semantic.planner import safe_interpret
+    from app.nlsql.semantic import query_rules, compiler
+    from app.nlsql.semantic.types import Session as SemanticSession
+
+    # ---- 受控链路 ----
+    try:
+        session = SemanticSession(id=uuid.uuid4().hex, messages=[question])
+        decision = safe_interpret(session)
+
+        if decision.plan is not None and decision.status not in ("reject", "clarify", "review"):
+            session.decision = decision
+            query_rules.check(session)
+            sql_obj = compiler.compile_plan(decision.plan)
+            plan = decision.plan.model_dump()
+            explanation = (
+                f"Planner 确定指标={plan.get('metric')} "
+                f"维度={plan.get('dimensions')} "
+                f"日期={plan.get('start')}~{plan.get('end')} → "
+                f"Compiler 模板化编译 SQL，参数化执行。"
+            )
+            return sql_obj.text, list(sql_obj.params), explanation, plan
+
+        # reject / clarify / review —— 模糊问题或口径不明确，走兜底链路
+        logger.info(
+            "Planner {} 口径不确定（status={}, reason={:.80}），回退到自由 SQL 链路",
+            question[:40], decision.status, decision.reason or "",
+        )
+    except Exception as exc:  # noqa: BLE001 —— planner 异常也要兜底
+        logger.info("受控链路异常 {}: {}，回退自由 SQL", exc.__class__.__name__, str(exc)[:80])
+
+    # ---- 兜底：让 LLM 直接写 SQL（值已拼入字符串，params 为空）----
+    # 注意：用模块级已导入的 generate_sql，保证测试 patch("app.agent.agents.generate_sql") 能命中。
+    sql, explanation = generate_sql(question)
+    if not sql:
+        raise RuntimeError("SQL Agent 无法生成查询（两条路径都失败）")
+    return sql, [], explanation, {}
 
 
 # ========== AnalysisAgent LLM 辅助（P0：深度分析 + 洞察生成） ==========
@@ -177,8 +225,12 @@ class SQLAgent(BaseAgent):
 
             sql = ""
             explanation = ""
+            params: list = []
             strategy: Dict = {"approach": "direct"}
             optimized = False
+            rows: list[dict] = []
+            columns: list[str] = []
+            plan_dict: dict = {}
 
             if approval_confirm:
                 # ===== 确认请求：执行冻结计划，跳过重新生成 =====
@@ -210,28 +262,27 @@ class SQLAgent(BaseAgent):
                 )
                 self.end_step("approval_gate")
                 self.log(f"执行已确认的审批计划 [{frozen.get('reason', '')}]")
+
+                self.begin_step("execute_sql")
+                rows, columns = run_sql(sql, strict=True)
+                self.end_step("execute_sql")
             else:
-                # ===== 首次请求：生成 -> 优化 -> 审批闸 =====
-                self.begin_step("analyze_strategy")
-                strategy = self._analyze_query_strategy(question)
-                self.end_step("analyze_strategy")
-                self.log(f"查询策略: {strategy['approach']}")
+                # ===== 首次请求：planner → compiler → approval_gate → execute =====
+                self.begin_step("plan_and_compile")
+                try:
+                    sql, params, explanation, plan_dict = _plan_and_compile(question)
+                    self.end_step("plan_and_compile", "ok", "")
+                    from loguru import logger as _lg
+                    _lg.info(
+                        "[{}] plan: metric={} dims={} params={}",
+                        self.name, plan_dict.get("metric"),
+                        plan_dict.get("dimensions"), params,
+                    )
+                except Exception as exc:
+                    self.end_step("plan_and_compile", "error", str(exc)[:120])
+                    return self._create_error_response(message, f"查询计划生成失败: {exc}")
 
-                self.begin_step("generate_sql")
-                sql, explanation = generate_sql(question)
-                self.end_step("generate_sql", "ok" if sql else "error", "" if sql else "无法生成SQL")
-
-                if not sql:
-                    return self._create_error_response(message, "无法生成SQL")
-
-                optimized = self._should_optimize(sql) or bool(strategy.get("needs_optimization"))
-                if optimized:
-                    self.begin_step("optimize_sql")
-                    sql = self._optimize_sql(sql)
-                    self.end_step("optimize_sql")
-                    self.log("SQL已优化")
-
-                # 审批闸：用最终（优化后）的 SQL 判定风险
+                # 统一审批闸：受控链路 + 兜底链路的 SQL 都过一遍 assess_risk
                 self.begin_step("approval_gate")
                 verdict = assess_risk(sql)
                 if verdict.decision == "rejected":
@@ -265,17 +316,22 @@ class SQLAgent(BaseAgent):
                         },
                         conversation_id=message.conversation_id,
                     )
-                # allow：直接放行
                 audit_policy_decision(
                     actor=actor, sql=sql, decision="allow",
                     reason=verdict.reason, fingerprint=sql_fingerprint(sql),
                 )
                 self.end_step("approval_gate")
 
-            # ===== 共用：执行 SQL =====
-            self.begin_step("execute_sql")
-            rows, columns = run_sql(sql, strict=True)
-            self.end_step("execute_sql")
+                self.begin_step("execute_sql")
+                if params:
+                    # 受控链路：compiler 出的参数化 SQL，用 execute_warehouse_sql 绑定 params
+                    from app.db.connection import execute_warehouse_sql
+                    rows_raw, columns = execute_warehouse_sql(sql, params)
+                    rows = [dict(zip(columns, r)) for r in rows_raw]
+                else:
+                    # 兜底链路：LLM 直写 SQL，run_sql 自带闸门 + parse_error 自愈
+                    rows, columns = run_sql(sql, strict=True)
+                self.end_step("execute_sql")
 
             original_count = len(rows)
             sampled = original_count > 100
@@ -293,8 +349,7 @@ class SQLAgent(BaseAgent):
                 "row_count": len(rows),
                 "original_row_count": original_count,
                 "sampled": sampled,
-                "strategy": strategy,
-                "optimized": optimized,
+                "plan": plan_dict,
             }
 
             self.shared_memory.set("sql_result", result)

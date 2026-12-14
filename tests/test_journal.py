@@ -102,10 +102,11 @@ class TestOrchestratorJournal:
         monkeypatch.setenv("ANALYSIS_USE_LLM", "0")
         monkeypatch.setenv("REPORT_USE_LLM", "0")
 
-        with patch("app.agent.agents.generate_sql") as gen, patch(
+        # SQLAgent 先走 _plan_and_compile（受控链路），这里直接 mock 掉让测试不碰 LLM
+        with patch("app.agent.agents._plan_and_compile") as pnc, patch(
             "app.agent.agents.run_sql"
         ) as run:
-            gen.return_value = ("SELECT * FROM orders LIMIT 10", "x")
+            pnc.return_value = ("SELECT * FROM orders LIMIT 10", [], "x", {})
             run.return_value = ([{"id": 1}], ["id"])
 
             res = asyncio.run(MultiAgentOrchestrator().process("查询订单", actor="tester"))
@@ -126,11 +127,9 @@ class TestOrchestratorJournal:
         monkeypatch.setenv("ANALYSIS_USE_LLM", "0")
         monkeypatch.setenv("REPORT_USE_LLM", "0")
 
-        with patch("app.agent.agents.generate_sql") as gen, patch(
-            "app.agent.agents.run_sql"
-        ) as run:
-            gen.return_value = ("SELECT * FROM orders", "x")  # 无 LIMIT → 审批中断
-            run.return_value = ([], [])
+        with patch("app.agent.agents._plan_and_compile") as pnc:
+            # 无 LIMIT → assess_risk needs_approval → 审批中断
+            pnc.return_value = ("SELECT * FROM orders", [], "x", {})
 
             res = asyncio.run(MultiAgentOrchestrator().process("查询订单", actor="tester"))
             eid = res["execution_id"]
