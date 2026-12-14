@@ -116,7 +116,7 @@
 | **后端** | FastAPI + Uvicorn | 高性能异步Python Web框架 |
 | **AI引擎** | DeepSeek LLM | 可替换为OpenAI/本地模型 |
 | **Agent框架** | 多Agent协作 / LangGraph | 4个Agent协作；语义查询走 LangGraph 状态机 + checkpoint |
-| **数据库** | SQLite (开发) / MySQL (生产) | 双数据库支持 |
+| **数据库** | SQLite（默认）/ MySQL（数据中台） | 双数据源可切换 |
 | **缓存** | 内存缓存 (LRU + TTL) | 查询结果缓存，10分钟过期 |
 | **监控** | Prometheus + Grafana | 指标采集 + 可视化仪表盘 |
 | **认证** | JWT + API Key | 双认证方式 |
@@ -238,28 +238,33 @@
 
 1. **环境准备**
    ```bash
-   # 确保已安装Docker和Docker Compose
+   # 确保已安装 Docker 与 Docker Compose V2
    docker --version
-   docker-compose --version
+   docker compose version
    ```
 
 2. **配置环境**
    ```bash
    cp .env.example .env
-   # 编辑 .env 文件，填入LLM_API_KEY
+   # 填入 LLM_API_KEY
+   # JWT_SECRET 建议用 openssl rand -hex 32 生成，留空会导致鉴权异常
+   # 默认 DB_DRIVER=sqlite，无需额外数据库服务
    ```
 
 3. **启动服务**
    ```bash
-   # 构建并启动所有服务
-   docker-compose up -d
-   
-   # 查看日志
-   docker-compose logs -f
-   
-   # 停止服务
-   docker-compose down
+   # 默认启动 app + nginx，数据来自镜像内 SQLite 示例库
+   docker compose up -d --build
+
+   # 需要监控栈时追加
+   docker compose --profile monitoring up -d
+
+   # 查看日志 / 停止服务
+   docker compose logs -f
+   docker compose down
    ```
+
+   启动后访问 `http://<服务器IP>/`，默认账号 `admin@local` / `Admin@123`。
 
 ## API文档
 
@@ -458,7 +463,7 @@ ride-nl2sql-python/
 │   └── test_nl2sql_eval.py      # 评测集真实DB端到端测试（22条）
 ├── Dockerfile                   # Docker镜像配置
 ├── start-mac.sh                 # macOS / Linux 一键启动（建环境 + 生成数据 + 起服务）
-├── docker-compose.yml           # Docker Compose（5服务）
+├── docker-compose.yml           # Docker Compose（默认 app + nginx，监控走 profile）
 ├── nginx.conf                   # Nginx反向代理配置
 ├── pytest.ini                   # pytest配置
 ├── requirements.txt             # Python依赖
@@ -470,12 +475,17 @@ ride-nl2sql-python/
 
 ```yaml
 services:
-  app:        # FastAPI应用 (端口 8001)
-  db:         # MySQL 8.0 (端口 3306)
+  app:        # FastAPI应用 (端口 8001)，默认 SQLite 数据源
   nginx:      # 反向代理 (端口 80)
+
+# 可选：docker compose --profile monitoring up -d
   prometheus: # 指标采集 (端口 9090)
   grafana:    # 监控仪表盘 (端口 3000)
 ```
+
+> 本项目**不自带 MySQL 容器**。需要 MySQL 时连的是数据中台 `ride-data-platform` 的实例
+> （其 `docker-compose.mysql.yml` 起 MySQL 8.4 并提供只读账号 `nl2sql_ro`），
+> 通过 `DB_DRIVER=mysql` + `DB_HOST/DB_NAME/DB_USER/DB_PASSWORD` 切换，代码无需改动。
 
 ## 测试
 
@@ -511,7 +521,7 @@ pytest --cov=app --cov-report=html
 
 | 变量名 | 说明 | 默认值 |
 |--------|------|--------|
-| DB_DRIVER | 数据源类型 | mysql |
+| DB_DRIVER | 数据源类型（sqlite / mysql） | sqlite |
 | DB_HOST | 数据中台地址 | 127.0.0.1 |
 | DB_PORT | 数据中台端口 | 3306 |
 | DB_NAME | 数据中台库名 | ride_platform |
@@ -605,6 +615,9 @@ v0.1.0 (原型) ──▶ v0.2.0 (准生产) ──▶ v0.3.0 (生产级) ──
 | **数据模拟** | ❌ | ❌ | ❌ | ✅ | ✅ |
 | **运营报告** | ❌ | ❌ | ❌ | ✅ 周报/月报 | ✅ 周报/月报 |
 | **异常检测** | ❌ | ❌ | ❌ | ✅ 6种 | ✅ 6种 |
+
+> 注：上表 v0.3.0 起的「5 服务」指 app + MySQL + nginx + Prometheus + Grafana。
+> 当前默认只启动 `app` + `nginx`（SQLite 数据源），MySQL 改为连接数据中台、监控通过 `--profile monitoring` 按需启用。
 | **Agent数量** | 1个 | 1个 | 1个 | 1个 | **4个** |
 | **自主决策** | ❌ | ❌ | ❌ | ❌ | **✅** |
 | **共享记忆** | ❌ | ❌ | ❌ | ❌ | **✅** |
@@ -903,11 +916,12 @@ pytest tests/test_nl2sql_eval.py
 - 所有 API 端点添加中文说明和标签
 
 #### 🐳 Docker 部署（P1）
-- 新增 `Dockerfile` — Python 3.11 基础镜像 + uvicorn
-- 新增 `docker-compose.yml` — 三服务架构：
-  - `app` — FastAPI 应用（端口 8001）
-  - `db` — MySQL 8.0（端口 3306）+ schema 自动初始化
+- 新增 `Dockerfile` — Python 3.11 基础镜像 + uvicorn，构建期生成示例数据，启动兜底检查
+- 新增 `docker-compose.yml` — 默认两服务架构：
+  - `app` — FastAPI 应用（端口 8001），默认 SQLite 数据源
   - `nginx` — 反向代理（端口 80）+ 安全头 + 请求限制
+- 可选监控栈：`docker compose --profile monitoring up -d` 追加 `prometheus`（9090）与 `grafana`（3000）
+- MySQL 模式不内置容器，连接数据中台 `ride-data-platform` 的 `ride_platform` 库
 - 新增 `nginx.conf` — 反向代理配置
 - 新增 `.dockerignore` — 构建排除规则
 

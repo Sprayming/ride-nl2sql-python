@@ -25,6 +25,26 @@ const priorityLabels = {high: '高优先级', medium: '中优先级', low: '低�
 const importanceLabels = {high: '重点洞察', medium: '值得关注', low: '补充发现'};
 let currentResult = null;
 let busy = false;
+let pendingApproval = null;
+const approvalReasonLabels = {
+  no_limit: '未设置 LIMIT',
+  multi_table_join: '多表关联',
+};
+
+function hideApproval() {
+  $('approval-card').hidden = true;
+  pendingApproval = null;
+}
+
+function showApproval(data) {
+  pendingApproval = {question: data.question, fingerprint: data.fingerprint};
+  $('approval-sql').textContent = data.sql || '';
+  $('approval-detail').textContent = data.approval_detail || '该查询需要人工确认后才会执行。';
+  $('approval-reason').textContent = approvalReasonLabels[data.approval_reason] || data.approval_reason || '需要确认';
+  $('approval-card').hidden = false;
+  $('stage-badge').textContent = '待确认';
+  $('run-note').textContent = 'SQLAgent 已生成查询，确认后才会真正执行并继续分析与报告。';
+}
 
 function element(tag, className, text) {
   const item = document.createElement(tag);
@@ -66,11 +86,13 @@ function setRunState(running) {
   });
 }
 
-async function request(question) {
+async function request(question, confirm) {
+  const payload = {question};
+  if (confirm) payload.confirm = confirm;
   const response = await fetch('/api/query/multi-agent', {
     method: 'POST',
     headers: {'Content-Type': 'application/json'},
-    body: JSON.stringify({question}),
+    body: JSON.stringify(payload),
   });
   let data;
   try { data = await response.json(); } catch { data = {}; }
@@ -292,8 +314,16 @@ $('analysis-form').addEventListener('submit', async event => {
   notice('');
   $('report').hidden = true;
   $('result-content').hidden = true;
+  hideApproval();
   try {
-    currentResult = await request(question);
+    const data = await request(question);
+    if (data.stage === 'needs_approval') {
+      currentResult = null;
+      showApproval(data);
+      renderAgentSteps(data.steps);
+      return;
+    }
+    currentResult = data;
     render(currentResult);
     $('report').scrollIntoView({behavior: 'smooth', block: 'start'});
   } catch (error) {
@@ -304,6 +334,41 @@ $('analysis-form').addEventListener('submit', async event => {
   } finally {
     setBusy(false);
   }
+});
+
+$('approval-confirm').addEventListener('click', async () => {
+  if (!pendingApproval || busy) return;
+  const {question, fingerprint} = pendingApproval;
+  setBusy(true);
+  setRunState(true);
+  notice('');
+  hideApproval();
+  $('report').hidden = true;
+  $('result-content').hidden = true;
+  try {
+    const data = await request(question, fingerprint);
+    if (data.stage === 'needs_approval') {
+      showApproval(data);
+      return;
+    }
+    currentResult = data;
+    render(currentResult);
+    $('report').scrollIntoView({behavior: 'smooth', block: 'start'});
+  } catch (error) {
+    currentResult = null;
+    $('stage-badge').textContent = '生成失败';
+    $('run-note').textContent = '确认后执行失败，请重试或调整问题。';
+    notice(error.message);
+  } finally {
+    setBusy(false);
+  }
+});
+
+$('approval-cancel').addEventListener('click', () => {
+  hideApproval();
+  $('stage-badge').textContent = '已取消';
+  $('run-note').textContent = '本次查询已取消，未执行任何 SQL。';
+  notice('已取消，未执行查询。');
 });
 
 document.querySelectorAll('[data-example]').forEach(button => button.addEventListener('click', () => {

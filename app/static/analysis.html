@@ -7,7 +7,7 @@
   <link rel="stylesheet" href="/static/nlsql.css?v=1">
   <link rel="stylesheet" href="/static/analysis.css?v=1">
   <script src="/static/auth.js"></script>
-  <script src="/static/analysis.js?v=1" defer></script>
+  <script src="/static/analysis.js?v=2" defer></script>
 </head>
 <body>
 <aside class="sidebar">
@@ -103,6 +103,17 @@
       </div>
     </section>
   </div>
+
+  <section id="approval-card" class="panel" hidden>
+    <div class="panel-heading"><span class="step-number">!</span><h2>执行前需要确认</h2><span id="approval-reason" class="status-pill"></span></div>
+    <p id="approval-detail" class="report-summary"></p>
+    <p class="evidence-caption">该查询被审批闸拦下，确认 SQL 无误后才会真正执行；取消则不查库。</p>
+    <div class="sql-section"><h3>待执行 SQL</h3><pre id="approval-sql"></pre></div>
+    <div class="report-actions">
+      <button id="approval-confirm" class="primary" type="button">确认执行</button>
+      <button id="approval-cancel" class="secondary" type="button">取消</button>
+    </div>
+  </section>
 
   <section id="report" class="panel report-hero" hidden>
     <div class="panel-heading">
