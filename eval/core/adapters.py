@@ -21,11 +21,10 @@ class BaseAdapter:
 
 class SingleAgentAdapter(BaseAdapter):
     def run(self, case: dict) -> AgentRun:
-        from app.api.query import natural_language_query
-        from app.models import QueryRequest
+        from app.api.query import DataRequest, fetch_data_only
 
         try:
-            result = _run_async(natural_language_query(QueryRequest(question=case["question"])))
+            output = _run_async(fetch_data_only(DataRequest(question=case["question"])))
         except Exception as exc:  # noqa: BLE001 —— 失败也要保留已执行节点的 steps
             return AgentRun(
                 agent=self.name,
@@ -36,14 +35,15 @@ class SingleAgentAdapter(BaseAdapter):
                 stage="error",
                 error=str(exc),
             )
-        output = result.model_dump() if hasattr(result, "model_dump") else dict(result)
+        steps = output.get("steps") or []
         return AgentRun(
             agent=self.name,
             case_id=case["case_id"],
             output=output,
             trace=["single_agent"],
-            steps=output.get("steps") or output.get("step_trace") or [],
-            tokens_used=int(output.get("tokens_used") or 0),
+            steps=steps,
+            tokens_used=sum(int(s.get("tokens") or 0) for s in steps),
+            stage=output.get("stage", "done"),
         )
 
 

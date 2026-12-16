@@ -74,14 +74,22 @@ class MultiAgentOrchestrator:
         agent_steps = getattr(agent, "steps", []) or []
         if not agent_steps:
             return {"name": name, "status": "not_reached", "duration_ms": 0.0, "error": ""}
+        statuses = [step.get("status") for step in agent_steps]
+        # blocked 必须保留：口径被拒 / 等人工确认都不能归一成 ok
+        if "error" in statuses:
+            status = "error"
+        elif "blocked" in statuses:
+            status = "blocked"
+        else:
+            status = "ok"
         errors = [
-            step.get("error")
+            step.get("error") or step.get("detail") or ""
             for step in agent_steps
-            if step.get("status") == "error" and step.get("error")
+            if step.get("status") in ("error", "blocked")
         ]
         return {
             "name": name,
-            "status": "error" if any(step.get("status") == "error" for step in agent_steps) else "ok",
+            "status": status,
             "duration_ms": round(sum(float(step.get("duration_ms") or 0) for step in agent_steps), 2),
             "error": errors[0] if errors else "",
         }
@@ -120,7 +128,9 @@ class MultiAgentOrchestrator:
             "result": result.content if result else {},
             "stage": (
                 result.content.get("stage")
-                if result and result.content.get("approval_required")
+                if result and (result.content.get("approval_required")
+                               or result.content.get("needs_clarification")
+                               or result.content.get("not_supported"))
                 else "error" if result and result.msg_type == MessageType.ERROR else "done"
             ),
             "error": result.content.get("error") if result and result.msg_type == MessageType.ERROR else None,

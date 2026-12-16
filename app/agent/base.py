@@ -150,6 +150,15 @@ class BaseAgent(ABC):
         """异常退出时，把所有未结束的阶段标记为 error，避免 steps 悬空。"""
         for name in list(self._step_started):
             self.end_step(name, "error", error)
+
+    def reset_steps(self) -> None:
+        """每次执行前清空节点轨迹。
+
+        orchestrator 是进程级单例，子 Agent 实例会被反复复用；若不清空，
+        上一次运行遗留的 error step 会污染本次展示（明明成功却显示失败）。
+        """
+        self.steps.clear()
+        self._step_started.clear()
     
     @abstractmethod
     async def process(self, message: Message) -> Optional[Message]:
@@ -220,6 +229,11 @@ class OrchestratorAgent(BaseAgent):
         plan = await self._create_plan(message)
         self.shared_memory.set("current_plan", plan)
 
+        # 单例复用：编排一开始就把所有 Agent 的节点轨迹清空。
+        # 否则本轮未执行的 Agent 会带着上一轮的 steps，被误判成「已成功」。
+        for agent in self.agents.values():
+            agent.reset_steps()
+
         # 2. 按顺序执行各Agent
         results = {}
         for step in plan["steps"]:
@@ -247,14 +261,17 @@ class OrchestratorAgent(BaseAgent):
 
             # 等待Agent处理并返回结果
             result = await agent.process(task_msg)
-            if result and result.content.get("approval_required"):
-                # 审批中断：记 blocked + 编排挂起，等待人工确认后凭指纹续跑
+            if result and (result.content.get("approval_required")
+                           or result.content.get("needs_clarification")
+                           or result.content.get("not_supported")):
+                # 审批 / 澄清 / 不支持：编排挂起，不再拿空数据往下跑分析
                 execution_journal.step_blocked(
                     execution_id, agent_name,
-                    detail=result.content.get("approval_reason", ""),
+                    detail=result.content.get("approval_reason")
+                    or result.content.get("reason", ""),
                 )
                 execution_journal.finish_execution(
-                    execution_id, status="needs_approval",
+                    execution_id, status=result.content.get("stage", "needs_approval"),
                     detail=result.content.get("approval_reason", ""),
                 )
                 self.shared_memory.set("final_result", result.content)

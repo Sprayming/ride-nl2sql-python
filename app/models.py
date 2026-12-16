@@ -42,19 +42,3 @@ class AnalysisResult(BaseModel):
     completion_tokens: int = 0
     # 节点级执行轨迹：供评测中台按真实阶段展示状态、耗时与 token。
     steps: list[dict] = []
-
-
-class DashboardResponse(BaseModel):
-    total_coupons: int
-    total_redemptions: int
-    redemption_rate: float
-    coupon_performance: list[dict]
-    driver_stats: dict
-    # 以下字段为前端图表提供真实数据（兼容旧调用，默认空容器）
-    total_drivers: int = 0
-    order_amount_distribution: list[dict] = []
-    coupon_value_distribution: list[dict] = []
-    redemption_status: dict = {}
-    order_trend_14d: list[dict] = []
-    redemption_trend_14d: list[dict] = []
-    driver_activity: list[dict] = []

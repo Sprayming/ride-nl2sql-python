@@ -1,6 +1,6 @@
 import pytest
 from pydantic import ValidationError
-from app.models import QueryRequest, SQLResult, AnalysisResult, DashboardResponse
+from app.models import QueryRequest, SQLResult, AnalysisResult
 
 class TestQueryRequest:
     """测试查询请求模型"""
@@ -83,34 +83,3 @@ class TestAnalysisResult:
         assert result.latency_ms == 0
         assert result.tokens_used == 0
 
-class TestDashboardResponse:
-    """测试仪表盘响应模型"""
-    
-    def test_valid_dashboard(self):
-        """测试有效仪表盘响应"""
-        response = DashboardResponse(
-            total_coupons=1000,
-            total_redemptions=500,
-            redemption_rate=50.0,
-            coupon_performance=[
-                {"value": 10, "count": 100, "redemption_rate": 75.0}
-            ],
-            driver_stats={
-                "total_drivers": 50,
-                "active_drivers": 40
-            }
-        )
-        assert response.total_coupons == 1000
-        assert response.redemption_rate == 50.0
-    
-    def test_empty_dashboard(self):
-        """测试空仪表盘响应"""
-        response = DashboardResponse(
-            total_coupons=0,
-            total_redemptions=0,
-            redemption_rate=0.0,
-            coupon_performance=[],
-            driver_stats={}
-        )
-        assert response.total_coupons == 0
-        assert response.coupon_performance == []

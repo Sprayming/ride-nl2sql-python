@@ -1,15 +1,13 @@
 """多 Agent 链路的审批闸 + 计划冻结。
 
-语义层（/api/nlsql）走的是「受控计划 + 确认卡」，而多 Agent（/api/query/multi-agent）
-是模型自由生成 SQL。本模块在后者的 generate_sql 与 run_sql 之间加一道闸：
+两条链路（语义层 /api/nlsql 与多 Agent /api/query/multi-agent）都走「受控计划 →
+Compiler 编译」。本模块在编译产物与 run_sql 之间加一道闸：
 
 1. 生成 SQL 后计算 sha256 指纹
 2. 判定风险：写操作直接拒绝；无 LIMIT / 多表 JOIN 需审批；其余放行
-3. 需审批时把 SQL 冻结进短时缓存，返回「待确认」给前端
+3. 需审批时把 SQL 与 params 一起冻结进短时缓存，返回「待确认」给前端
 4. 用户带指纹确认时，取出冻结 SQL 重新核对指纹，一致才执行——保证展示给用户的
    与实际执行的是同一份，防止等待期间被篡改
-
-只在多 Agent 自由链路使用；语义层与单 Agent 固定链路不走这里。
 """
 
 from __future__ import annotations
@@ -142,15 +140,21 @@ class ApprovalStore:
         self._ttl = ttl
 
     def freeze(
-        self, question: str, sql: str, explanation: str = "", reason: str = ""
+        self, question: str, sql: str, explanation: str = "", reason: str = "",
+        params: Optional[list] = None,
     ) -> str:
-        """冻结一条待审批计划，返回指纹。"""
+        """冻结一条待审批计划，返回指纹。
+
+        params 必须一起冻结：compiler 产出的是 `?` 参数化 SQL，
+        确认执行时要靠这份参数绑定，不能重新编译（展示与执行必须一致）。
+        """
         fp = sql_fingerprint(sql)
         self._cache.set(
             f"approval:{fp}",
             {
                 "question": question,
                 "sql": sql,
+                "params": list(params or []),
                 "explanation": explanation,
                 "reason": reason,
                 "created_at": time.time(),

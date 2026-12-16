@@ -15,7 +15,7 @@ _SPECS = {
         "llm": "optional",
     },
     "single_agent": {
-        "description": "单 Agent 自然语言查询链路",
+        "description": "单 Agent 受控取数链路（语义计划 → 编译执行）",
         "dataset": DATASETS / "single_agent.json",
         "llm": "required_for_live",
     },

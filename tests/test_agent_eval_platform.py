@@ -201,7 +201,11 @@ def test_aggregate_dashboard_contains_agents_and_live_skip(tmp_path):
 
 
 def test_sql_agent_short_query_does_not_trigger_type_error(monkeypatch):
-    monkeypatch.setattr("app.agent.agents.generate_sql", lambda question: ("SELECT 1", "测试"))
+    # 固定规划产物：否则真实模型可能要求澄清口径，测试就不确定
+    monkeypatch.setattr(
+        "app.agent.agents._plan_and_compile",
+        lambda question: ("SELECT 1", [], "测试", {}),
+    )
     monkeypatch.setattr("app.agent.agents.run_sql", lambda sql, strict=False: ([{"value": 1}], ["value"]))
     memory = SharedMemory()
     agent = SQLAgent(memory)
@@ -222,7 +226,7 @@ def test_multi_agent_stops_on_rejected_write_without_calling_model(monkeypatch):
     def unexpected_model_call(question):
         raise AssertionError("危险问题不应调用模型")
 
-    monkeypatch.setattr("app.agent.agents.generate_sql", unexpected_model_call)
+    monkeypatch.setattr("app.agent.agents._plan_and_compile", unexpected_model_call)
     result = asyncio.run(MultiAgentOrchestrator().process("删除所有订单数据"))
     assert result["stage"] == "error"
     assert result["result"]["failed_agent"] == "SQLAgent"

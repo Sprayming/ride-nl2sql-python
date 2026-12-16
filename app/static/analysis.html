@@ -5,18 +5,17 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>网约车分析与报告工作台</title>
   <link rel="stylesheet" href="/static/nlsql.css?v=1">
-  <link rel="stylesheet" href="/static/analysis.css?v=1">
+  <link rel="stylesheet" href="/static/analysis.css?v=5">
   <script src="/static/auth.js"></script>
-  <script src="/static/analysis.js?v=2" defer></script>
+  <script src="/static/analysis.js?v=8" defer></script>
 </head>
 <body>
 <aside class="sidebar">
   <a class="brand" href="/">Ride<span>DATA STUDIO</span></a>
   <div class="sidebar-title">网约车业务 · 分析与报告 Agent</div>
   <nav aria-label="工作区">
-    <a class="active" href="#workspace">◈ 分析工作台</a>
-    <a href="#examples">◇ 分析场景</a>
-    <a id="sidebar-return" href="/nlsql">↩ 返回问数</a>
+    <a class="active" href="#workspace" data-view="workspace">◈ 分析工作台</a>
+    <a href="#history" data-view="history">🕘 查询历史</a>
   </nav>
   <div class="sidebar-note">
     <span class="dot"></span> 多 Agent 协作<br><strong>取数 · 分析 · 决策</strong>
@@ -26,9 +25,9 @@
 </aside>
 
 <main id="workspace">
+<div id="view-workspace">
   <header>
     <span>工作区 / 分析与报告</span>
-    <a id="return-nlsql" class="return-button" href="/nlsql">← 返回问数</a>
   </header>
 
   <div class="intro analysis-intro">
@@ -45,64 +44,64 @@
     <div class="flow-node"><span>03</span><p><b>ReportAgent</b><small>归纳结论 · 行动建议</small></p></div>
   </div>
 
-  <section id="examples">
-    <div class="section-title"><h2>选择一个分析场景</h2><span>真实数据 · 完整Agent链路</span></div>
-    <div class="examples">
-      <button data-example="trend"><b>成交额趋势诊断</b><span>发现每日变化，形成趋势解读与运营建议 ↗</span></button>
-      <button data-example="cancel"><b>城市取消率对比</b><span>定位城市差异，给出可执行的改善方向 ↗</span></button>
-      <button data-example="coupon"><b>卡券核销分析</b><span>比较券种表现，优化后续卡券运营策略 ↗</span></button>
-    </div>
-  </section>
-
   <div id="notice" role="status" aria-live="polite" hidden></div>
 
-  <div class="workspace-grid analysis-workspace">
-    <section class="panel composer">
-      <div class="panel-heading"><span class="step-number">01</span><h2>定义分析任务</h2></div>
-      <form id="analysis-form">
-        <label>你想了解什么业务问题？
-          <textarea id="analysis-question" rows="5" required>2026年8月1日至8月31日，按天统计成交额，分析变化趋势并给出运营建议。</textarea>
-        </label>
-        <div class="composer-context">
-          <span>本次协作</span><strong>取数 → 洞察 → 报告</strong>
-          <p>问题越明确，分析与建议就越有针对性。可包含时间、指标、分组维度和关注方向。</p>
-        </div>
-        <div class="submit-row">
-          <span id="connection-note">一次生成完整分析报告</span>
+  <section class="panel analysis-stage analysis-workspace">
+    <div class="panel-heading"><span class="step-number">01</span><h2>定义分析任务</h2></div>
+    <div class="scenario-pick">
+      <span class="scenario-label">快速开始</span>
+      <div class="scenario-list">
+        <button type="button" data-example="trend"><b>成交额趋势诊断</b><span>发现每日变化，形成趋势解读与运营建议</span></button>
+        <button type="button" data-example="cancel"><b>城市取消率对比</b><span>定位城市差异，给出可执行的改善方向</span></button>
+        <button type="button" data-example="coupon"><b>卡券核销分析</b><span>比较券种表现，优化后续卡券运营策略</span></button>
+      </div>
+    </div>
+    <form id="analysis-form">
+      <label>你想了解什么业务问题？
+        <textarea id="analysis-question" rows="5" required>2026年8月1日至8月31日，按天统计成交额，分析变化趋势并给出运营建议。</textarea>
+      </label>
+      <div class="composer-context">
+        <span>本次协作</span><strong>取数 → 洞察 → 报告</strong>
+        <p>问题越明确，分析与建议就越有针对性。可包含时间、指标、分组维度和关注方向。</p>
+      </div>
+      <div class="submit-row">
+        <span id="connection-note">一次生成完整分析报告</span>
+        <div class="submit-actions">
+          <button id="export-csv" class="secondary" type="button">取数 → CSV ↓</button>
           <button id="analyze" class="primary" type="submit"><span id="analyze-label">开始分析</span> <span>→</span></button>
         </div>
-      </form>
-    </section>
+      </div>
+    </form>
 
-    <section class="panel agent-panel">
-      <div class="panel-heading">
-        <span class="step-number">02</span><h2>Agent 协作状态</h2>
-        <span id="stage-badge" class="status-pill">等待提问</span>
-      </div>
-      <div id="agent-empty" class="empty-state">
-        <div class="outline-icon">A</div>
-        <h3>三个专业 Agent，各司其职</h3>
-        <p>从数据查询到行动建议<br>执行过程与结果依据都清晰可见。</p>
-      </div>
-      <div id="agent-run" hidden>
-        <p id="run-note" class="run-note">正在启动多 Agent 协作…</p>
-        <ol id="agent-steps" class="agent-steps">
-          <li data-agent="sql_agent">
-            <span class="agent-index">01</span><div><b>SQLAgent</b><small>生成并执行数据查询</small></div>
-            <div class="agent-step-meta"><span class="agent-state">待开始</span><span class="agent-duration"></span></div>
-          </li>
-          <li data-agent="analysis_agent">
-            <span class="agent-index">02</span><div><b>AnalysisAgent</b><small>诊断数据并提炼业务洞察</small></div>
-            <div class="agent-step-meta"><span class="agent-state">待开始</span><span class="agent-duration"></span></div>
-          </li>
-          <li data-agent="report_agent">
-            <span class="agent-index">03</span><div><b>ReportAgent</b><small>生成摘要与优先级建议</small></div>
-            <div class="agent-step-meta"><span class="agent-state">待开始</span><span class="agent-duration"></span></div>
-          </li>
-        </ol>
-      </div>
-    </section>
-  </div>
+    <div class="stage-divider" role="separator"></div>
+
+    <div class="panel-heading">
+      <span class="step-number">02</span><h2>Agent 协作状态</h2>
+      <span id="stage-badge" class="status-pill">等待提问</span>
+    </div>
+    <div id="agent-empty" class="empty-state">
+      <div class="outline-icon">A</div>
+      <h3>三个专业 Agent，各司其职</h3>
+      <p>从数据查询到行动建议<br>执行过程与结果依据都清晰可见。</p>
+    </div>
+    <div id="agent-run" hidden>
+      <p id="run-note" class="run-note">正在启动多 Agent 协作…</p>
+      <ol id="agent-steps" class="agent-steps">
+        <li data-agent="sql_agent">
+          <span class="agent-index">01</span><div><b>SQLAgent</b><small>生成并执行数据查询</small></div>
+          <div class="agent-step-meta"><span class="agent-state">待开始</span><span class="agent-duration"></span></div>
+        </li>
+        <li data-agent="analysis_agent">
+          <span class="agent-index">02</span><div><b>AnalysisAgent</b><small>诊断数据并提炼业务洞察</small></div>
+          <div class="agent-step-meta"><span class="agent-state">待开始</span><span class="agent-duration"></span></div>
+        </li>
+        <li data-agent="report_agent">
+          <span class="agent-index">03</span><div><b>ReportAgent</b><small>生成摘要与优先级建议</small></div>
+          <div class="agent-step-meta"><span class="agent-state">待开始</span><span class="agent-duration"></span></div>
+        </li>
+      </ol>
+    </div>
+  </section>
 
   <section id="approval-card" class="panel" hidden>
     <div class="panel-heading"><span class="step-number">!</span><h2>执行前需要确认</h2><span id="approval-reason" class="status-pill"></span></div>
@@ -115,9 +114,57 @@
     </div>
   </section>
 
+  <section id="clarify-card" class="panel" hidden>
+    <div class="panel-heading"><span class="step-number">?</span><h2>需要补充口径</h2><span id="clarify-reason" class="status-pill">待补充</span></div>
+    <p id="clarify-detail" class="report-summary"></p>
+    <div id="clarify-metric-slot" class="clarify-block">
+      <span class="clarify-label">指标口径</span>
+      <div id="clarify-metrics" class="chip-list"></div>
+    </div>
+    <div class="clarify-block">
+      <span class="clarify-label">分组维度</span>
+      <div id="clarify-dimensions" class="chip-list"></div>
+    </div>
+    <div id="clarify-date-slot" class="clarify-block">
+      <span class="clarify-label">时间范围</span>
+      <div class="clarify-dates">
+        <label>开始 <input id="clarify-start" type="date"></label>
+        <label>结束 <input id="clarify-end" type="date"></label>
+      </div>
+    </div>
+    <label class="clarify-block">或者直接重新描述（会忽略上面选择）
+      <input id="clarify-text" type="text" placeholder="例如：2026年8月按城市看取消率">
+    </label>
+    <div class="report-actions">
+      <button id="clarify-apply" class="primary" type="button">按此口径继续 →</button>
+      <button id="clarify-cancel" class="secondary" type="button">取消</button>
+    </div>
+  </section>
+
+  <section id="confirm-card" class="panel" hidden>
+    <div class="panel-heading"><span class="step-number">✓</span><h2>确认取数口径</h2><span id="confirm-source" class="status-pill"></span></div>
+    <p class="evidence-caption">确认前不会查询数据库；确认后按下面这条 SQL 执行，结果可直接导出 CSV。</p>
+    <dl id="confirm-plan" class="evidence-list"></dl>
+    <div class="sql-section"><h3>待执行 SQL</h3><pre id="confirm-sql"></pre></div>
+    <div class="report-actions">
+      <button id="confirm-run" class="primary" type="button">确认执行</button>
+      <button id="confirm-cancel" class="secondary" type="button">取消</button>
+    </div>
+  </section>
+
+  <section id="source-panel" class="panel" hidden>
+    <div class="panel-heading">
+      <span class="step-number">03</span><h2>取数结果</h2>
+      <span id="row-count-label" class="status-pill"></span>
+      <button id="download-csv" class="secondary csv-button" type="button">下载 CSV ↓</button>
+    </div>
+    <div id="query-data" class="table-wrap"></div>
+    <div class="sql-section"><h3>本次查询 SQL</h3><pre id="sql-text"></pre></div>
+  </section>
+
   <section id="report" class="panel report-hero" hidden>
     <div class="panel-heading">
-      <span class="step-number">03</span><h2>分析报告</h2>
+      <span class="step-number">04</span><h2>分析报告</h2>
       <span id="confidence-badge" class="status-pill"></span>
     </div>
     <p class="report-kicker">ANALYSIS COMPLETE</p>
@@ -126,7 +173,6 @@
     <div class="report-actions">
       <button id="copy-report" class="secondary" type="button">复制报告</button>
       <button id="download-report" class="secondary" type="button">下载 Markdown ↓</button>
-      <a href="/nlsql" class="text-link">返回问数继续查询 →</a>
     </div>
   </section>
 
@@ -140,12 +186,12 @@
 
     <div class="analysis-grid">
       <section id="insights" class="panel insights-panel">
-        <div class="panel-heading"><span class="step-number">04</span><h2>关键业务洞察</h2><span id="method-badge" class="status-pill"></span></div>
+        <div class="panel-heading"><span class="step-number">05</span><h2>关键业务洞察</h2><span id="method-badge" class="status-pill"></span></div>
         <div id="insight-list" class="insight-list"></div>
       </section>
 
       <aside class="panel evidence-panel">
-        <div class="panel-heading"><span class="step-number">05</span><h2>分析依据</h2></div>
+        <div class="panel-heading"><span class="step-number">06</span><h2>分析依据</h2></div>
         <div class="quality-overview">
           <div id="quality-ring" class="quality-ring"><strong id="quality-score">0</strong></div>
           <div><b id="quality-label">暂无数据</b><span>数据完整度评分</span></div>
@@ -161,25 +207,69 @@
     </div>
 
     <section id="snapshot-panel" class="panel snapshot-panel" hidden>
-      <div class="panel-heading"><span class="step-number">06</span><h2>数据速览</h2><span id="snapshot-label" class="status-pill"></span></div>
+      <div class="panel-heading"><span class="step-number">07</span><h2>数据速览</h2><span id="snapshot-label" class="status-pill"></span></div>
       <div id="data-bars" class="data-bars"></div>
     </section>
 
     <section class="panel recommendations-panel">
-      <div class="panel-heading"><span class="step-number">07</span><h2>行动建议</h2><span id="recommendation-count" class="status-pill"></span></div>
+      <div class="panel-heading"><span class="step-number">08</span><h2>行动建议</h2><span id="recommendation-count" class="status-pill"></span></div>
       <div id="recommendation-list" class="recommendation-list"></div>
     </section>
-
-    <details class="panel source-details">
-      <summary><span><b>查询数据与 SQL</b><small>查看本次分析使用的原始记录</small></span><span id="row-count-label" class="status-pill"></span></summary>
-      <div class="source-content">
-        <div id="query-data" class="table-wrap"></div>
-        <div class="sql-section"><h3>本次查询 SQL</h3><pre id="sql-text"></pre></div>
-      </div>
-    </details>
   </div>
 
   <footer class="main-footer">真实数据 · 多 Agent 协作 · 建议按高、中、低优先级排序 · 所有结论均可回溯至查询数据</footer>
+</div>
+
+<div id="view-history" hidden>
+  <header>
+    <span>工作区 / 查询历史</span>
+  </header>
+
+  <div class="intro analysis-intro">
+    <p class="eyebrow">QUERY HISTORY</p>
+    <h1>回看每一次取数，<br>结论都能追溯。</h1>
+    <p>这里保存你执行过的取数与分析：可回看当时的口径、SQL、结论，并重新导出数据。</p>
+  </div>
+
+  <section class="panel">
+    <div class="panel-heading">
+      <span class="step-number">H</span><h2>历史记录</h2>
+      <span id="history-total" class="status-pill">加载中</span>
+      <button id="history-refresh" class="secondary csv-button" type="button">刷新</button>
+      <button id="history-export" class="secondary csv-button" type="button">导出 CSV ↓</button>
+    </div>
+    <div id="history-empty" class="empty-state" hidden>
+      <div class="outline-icon">H</div>
+      <h3>还没有历史记录</h3>
+      <p>回到分析工作台跑一次取数或分析<br>完成后会自动记录在这里。</p>
+    </div>
+    <div id="history-list" class="history-list"></div>
+  </section>
+
+  <section id="history-detail" class="panel" hidden>
+    <div class="panel-heading">
+      <span class="step-number">↺</span><h2 id="history-detail-question">历史详情</h2>
+      <span id="history-detail-meta" class="status-pill"></span>
+      <button id="history-detail-close" class="secondary csv-button" type="button">关闭</button>
+    </div>
+    <dl id="history-detail-facts" class="evidence-list"></dl>
+    <div id="history-detail-error-block" hidden>
+      <span class="evidence-caption">未执行原因</span>
+      <p id="history-detail-error" class="report-summary"></p>
+    </div>
+    <div class="sql-section"><h3>当时执行的 SQL</h3><pre id="history-detail-sql"></pre></div>
+    <div id="history-detail-summary-block" hidden>
+      <span class="evidence-caption">分析摘要</span>
+      <p id="history-detail-summary" class="report-summary"></p>
+    </div>
+    <div id="history-detail-reco-block" hidden>
+      <span class="evidence-caption">当时的建议</span>
+      <p id="history-detail-reco" class="report-summary"></p>
+    </div>
+    <div class="panel-heading"><span class="step-number">≡</span><h2>数据快照</h2><span id="history-detail-rows" class="status-pill"></span></div>
+    <div id="history-detail-data" class="table-wrap"></div>
+  </section>
+</div>
 </main>
 </body>
 </html>

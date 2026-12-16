@@ -1,43 +1,11 @@
 import pytest
 from unittest.mock import patch, MagicMock
-from app.nlsql.sql_generator import generate_sql, SYSTEM_PROMPT
 from app.nlsql.schema_parser import describe_tables
 from app.nlsql.sql_executor import validate_sql, run_sql
 
-class TestSQLGenerator:
-    """测试SQL生成器"""
-    
-    def test_system_prompt_format(self):
-        """测试系统提示格式"""
-        prompt = SYSTEM_PROMPT.format(table_schema="test schema")
-        assert "SQL 分析师" in prompt
-        assert "test schema" in prompt
-        assert "SELECT" in prompt
-    
-    @patch('app.nlsql.sql_generator.OpenAI')
-    def test_generate_sql_success(self, mock_openai):
-        """测试SQL生成成功"""
-        # 模拟LLM响应
-        mock_response = MagicMock()
-        mock_response.choices = [MagicMock()]
-        mock_response.choices[0].message.content = """
-        SELECT ct.value, COUNT(r.id) as count
-        FROM coupon_types ct
-        JOIN coupons c ON c.coupon_type_id = ct.id
-        LEFT JOIN redemptions r ON r.coupon_id = c.id
-        GROUP BY ct.id, ct.value
-        
-        这个SQL查询统计了不同面值卡券的核销数量
-        """
-        mock_openai.return_value.chat.completions.create.return_value = mock_response
-        
-        # 调用测试
-        sql, explanation = generate_sql("哪个价位的卡券核销率最高？")
-        
-        assert sql is not None
-        assert "SELECT" in sql
-        assert explanation is not None
-    
+class TestSchemaParser:
+    """测试Schema解析器"""
+
     def test_schema_parser(self):
         """测试Schema解析器"""
         schema = describe_tables()

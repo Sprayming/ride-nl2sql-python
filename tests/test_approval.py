@@ -3,7 +3,7 @@
 覆盖三层：
 1. assess_risk 纯函数风险判定
 2. sql_fingerprint / ApprovalStore 指纹与冻结存储
-3. 端到端：经 Orchestrator → SQLAgent 的审批闸（mock generate_sql / run_sql，
+3. 端到端：经 Orchestrator → SQLAgent 的审批闸（mock _plan_and_compile / run_sql，
    关掉 LLM 开关走模板兜底，保证不打网络、结果确定）
 """
 
@@ -112,10 +112,10 @@ class TestApprovalFlow:
 
     def test_needs_approval_then_confirm_executes(self, no_llm):
         orch = self._orch()
-        with patch("app.agent.agents.generate_sql") as gen, patch(
+        with patch("app.agent.agents._plan_and_compile") as pnc, patch(
             "app.agent.agents.run_sql"
         ) as run:
-            gen.return_value = ("SELECT * FROM orders", "全表订单")  # 无 LIMIT → 需审批
+            pnc.return_value = ("SELECT * FROM orders", [], "全表订单", {})  # 无 LIMIT → 需审批
             run.return_value = ([{"id": 1}], ["id"])
 
             # 首次：返回待确认，且**未确认前不查库**
@@ -137,10 +137,10 @@ class TestApprovalFlow:
 
     def test_wrong_fingerprint_rejected(self, no_llm):
         orch = self._orch()
-        with patch("app.agent.agents.generate_sql") as gen, patch(
+        with patch("app.agent.agents._plan_and_compile") as pnc, patch(
             "app.agent.agents.run_sql"
         ) as run:
-            gen.return_value = ("SELECT * FROM orders", "x")
+            pnc.return_value = ("SELECT * FROM orders", [], "x", {})
             run.return_value = ([], [])
             # 未先冻结，直接伪造指纹确认 → 拒绝且不查库
             res = asyncio.run(
@@ -151,10 +151,10 @@ class TestApprovalFlow:
 
     def test_low_risk_executes_without_confirm(self, no_llm):
         orch = self._orch()
-        with patch("app.agent.agents.generate_sql") as gen, patch(
+        with patch("app.agent.agents._plan_and_compile") as pnc, patch(
             "app.agent.agents.run_sql"
         ) as run:
-            gen.return_value = ("SELECT * FROM orders LIMIT 10", "x")  # 带 LIMIT → 放行
+            pnc.return_value = ("SELECT * FROM orders LIMIT 10", [], "x", {})  # 带 LIMIT → 放行
             run.return_value = ([{"id": 1}], ["id"])
             res = asyncio.run(orch.process("查询订单", actor="tester"))
             assert res["stage"] == "done"
@@ -162,11 +162,11 @@ class TestApprovalFlow:
 
     def test_write_sql_rejected_in_analysis_flow(self, no_llm):
         orch = self._orch()
-        with patch("app.agent.agents.generate_sql") as gen, patch(
+        with patch("app.agent.agents._plan_and_compile") as pnc, patch(
             "app.agent.agents.run_sql"
         ) as run:
-            # 问题本身通过校验，但模型生成了写操作 → 审批闸拒绝，不查库
-            gen.return_value = ("DELETE FROM orders WHERE id=1", "x")
+            # 问题本身通过校验，但计划编译出了写操作 → 审批闸拒绝，不查库
+            pnc.return_value = ("DELETE FROM orders WHERE id=1", [], "x", {})
             run.return_value = ([], [])
             res = asyncio.run(orch.process("查询订单数据", actor="tester"))
             assert res["stage"] == "error"

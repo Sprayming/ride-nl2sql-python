@@ -3,7 +3,7 @@ from fastapi import FastAPI, Depends
 from fastapi.middleware.cors import CORSMiddleware
 from contextlib import asynccontextmanager
 
-from app.api import query, dashboard
+from app.api import query
 from app.auth.dependencies import get_current_user
 from app.config import settings
 
@@ -77,7 +77,6 @@ app.add_middleware(TraceMiddleware)
 
 # 注册路由
 app.include_router(query.router, **_PROTECTED)
-app.include_router(dashboard.router, **_PROTECTED)
 app.include_router(monitoring_router, **_PROTECTED)
 
 # 语义 NL2SQL 路由：受控计划 + 人工确认（失败不影响主链路）
@@ -139,7 +138,7 @@ async def health():
 
 @app.get("/", tags=["Root"])
 async def root():
-    """首页固定为分析与报告工作台；问数页在 /nlsql，仪表盘在 /dashboard。"""
+    """首页固定为分析与报告工作台；问数页在 /nlsql。"""
     from fastapi.responses import FileResponse
 
     static_file = os.path.join(os.path.dirname(__file__), "static", "analysis.html")
@@ -168,16 +167,10 @@ async def login_page():
 
 @app.get("/nlsql", tags=["Root"])
 async def nlsql_page():
-    """Java 风格问数工作台：语义计划 + 人工确认 + 结果下载。"""
-    from fastapi.responses import FileResponse
+    """问数已并入统一的「分析工作台」，旧地址重定向过去。"""
+    from fastapi.responses import RedirectResponse
 
-    static_file = os.path.join(os.path.dirname(__file__), "static", "nlsql.html")
-    if os.path.exists(static_file):
-        return FileResponse(
-            static_file,
-            headers={"Cache-Control": "no-cache, no-store, must-revalidate"},
-        )
-    return {"message": "nlsql.html not found"}
+    return RedirectResponse("/", status_code=302)
 
 
 @app.get("/analysis", tags=["Root"])
@@ -192,21 +185,6 @@ async def analysis_page():
             headers={"Cache-Control": "no-cache, no-store, must-revalidate"},
         )
     return {"message": "analysis.html not found"}
-
-
-@app.get("/dashboard", tags=["Root"])
-async def dashboard_page():
-    """数据分析仪表盘（次级页）"""
-    from fastapi.responses import FileResponse
-
-    static_file = os.path.join(os.path.dirname(__file__), "static", "index.html")
-    if os.path.exists(static_file):
-        return FileResponse(
-            static_file,
-            headers={"Cache-Control": "no-cache, no-store, must-revalidate"},
-        )
-
-    return {"message": "index.html not found"}
 
 
 @app.get("/apiview", tags=["Root"])

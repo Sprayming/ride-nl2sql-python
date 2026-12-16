@@ -20,7 +20,6 @@ from app.agent.base import BaseAgent, AgentRole, Message, MessageType, SharedMem
 from app.config import settings
 from app.monitoring.metrics import record_llm_call
 from app.nlsql.schema_parser import describe_tables
-from app.nlsql.sql_generator import generate_sql
 from app.nlsql.sql_executor import run_sql
 from app.security.validators import validate_question
 from app.agent.approval import (
@@ -31,51 +30,75 @@ from app.agent.approval import (
 )
 
 
+class PlanClarificationNeeded(Exception):
+    """Planner 判定口径不明确：交回前端澄清卡，而不是猜一条 SQL 去跑。"""
+
+    def __init__(self, reason: str, missing_fields: Optional[list] = None,
+                 plan: Optional[dict] = None) -> None:
+        super().__init__(reason or "口径不明确")
+        self.reason = reason or "口径不明确"
+        self.missing_fields = list(missing_fields or [])
+        self.plan = plan
+
+
+class PlanNotSupported(Exception):
+    """Planner 明确判定问题不在支持范围内：业务性拒绝，不是系统故障。"""
+
+    def __init__(self, reason: str) -> None:
+        super().__init__(reason or "这个问题暂不支持")
+        self.reason = reason or "这个问题暂不支持"
+
+
 def _plan_and_compile(question: str) -> tuple[str, list, str, dict]:
-    """优先受控链路（LLM 只输出 plan JSON → compiler 确定性编译），失败则 fallback。
+    """受控链路：LLM 只输出 plan JSON → compiler 确定性编译。
+
+    只走 plan，不再回退到「让模型自由写 SQL」——那样产出的 SQL 不经模板约束，
+    曾因模型输出被截断而频繁产生残缺语句。
 
     **只返回 SQL + params，不执行** —— 调用方统一在 approval_gate 之后执行。
 
     返回 (sql, params, explanation, plan_dict)。
-    - 受控链路有 params（compiler 用 ? 参数化，调用方需绑定）；
-    - 兜底链路 params=[]（LLM 直写 SQL，值已拼入字符串）。
+    - params 由 compiler 以 ? 参数化，调用方需绑定；
+    - planner 判定口径不明确时抛 PlanClarificationNeeded，由前端澄清卡补齐；
+    - planner 判定不支持时抛 PlanNotSupported。
     """
+    from app.nlsql.semantic.planner import PLANNER_UNAVAILABLE as _PLANNER_UNAVAILABLE
     from app.nlsql.semantic.planner import safe_interpret
     from app.nlsql.semantic import query_rules, compiler
     from app.nlsql.semantic.types import Session as SemanticSession
 
-    # ---- 受控链路 ----
-    try:
-        session = SemanticSession(id=uuid.uuid4().hex, messages=[question])
-        decision = safe_interpret(session)
+    # ---- 受控链路（唯一链路：不再回退到自由 SQL）----
+    session = SemanticSession(id=uuid.uuid4().hex, messages=[question])
+    decision = safe_interpret(session)
 
-        if decision.plan is not None and decision.status not in ("reject", "clarify", "review"):
-            session.decision = decision
-            query_rules.check(session)
-            sql_obj = compiler.compile_plan(decision.plan)
-            plan = decision.plan.model_dump()
-            explanation = (
-                f"Planner 确定指标={plan.get('metric')} "
-                f"维度={plan.get('dimensions')} "
-                f"日期={plan.get('start')}~{plan.get('end')} → "
-                f"Compiler 模板化编译 SQL，参数化执行。"
-            )
-            return sql_obj.text, list(sql_obj.params), explanation, plan
-
-        # reject / clarify / review —— 模糊问题或口径不明确，走兜底链路
-        logger.info(
-            "Planner {} 口径不确定（status={}, reason={:.80}），回退到自由 SQL 链路",
-            question[:40], decision.status, decision.reason or "",
+    if decision.status == "clarify":
+        raise PlanClarificationNeeded(
+            decision.reason or "这个问题还需要补充口径才能查询。",
+            decision.missing_fields,
+            decision.plan.model_dump() if decision.plan else None,
         )
-    except Exception as exc:  # noqa: BLE001 —— planner 异常也要兜底
-        logger.info("受控链路异常 {}: {}，回退自由 SQL", exc.__class__.__name__, str(exc)[:80])
 
-    # ---- 兜底：让 LLM 直接写 SQL（值已拼入字符串，params 为空）----
-    # 注意：用模块级已导入的 generate_sql，保证测试 patch("app.agent.agents.generate_sql") 能命中。
-    sql, explanation = generate_sql(question)
-    if not sql:
-        raise RuntimeError("SQL Agent 无法生成查询（两条路径都失败）")
-    return sql, [], explanation, {}
+    if decision.status == "reject":
+        reason = decision.reason or "这个问题暂不支持查询。"
+        # planner 侧技术性失败（模型未配置 / 输出不合法）不是业务不支持，按故障上报
+        if reason.startswith(_PLANNER_UNAVAILABLE):
+            raise RuntimeError(reason)
+        raise PlanNotSupported(reason)
+
+    if decision.plan is None:
+        raise RuntimeError("Planner 未返回可执行计划")
+
+    session.decision = decision
+    query_rules.check(session)
+    sql_obj = compiler.compile_plan(decision.plan)
+    plan = decision.plan.model_dump()
+    explanation = (
+        f"Planner 确定指标={plan.get('metric')} "
+        f"维度={plan.get('dimensions')} "
+        f"日期={plan.get('start')}~{plan.get('end')} → "
+        f"Compiler 模板化编译 SQL，参数化执行。"
+    )
+    return sql_obj.text, list(sql_obj.params), explanation, plan
 
 
 # ========== AnalysisAgent LLM 辅助（P0：深度分析 + 洞察生成） ==========
@@ -198,7 +221,7 @@ class SQLAgent(BaseAgent):
             shared_memory=shared_memory
         )
         self.tools = [
-            {"name": "generate_sql", "description": "生成SQL查询"},
+            {"name": "compile_plan", "description": "按受控计划编译SQL"},
             {"name": "validate_sql", "description": "验证SQL安全性"},
             {"name": "optimize_sql", "description": "优化SQL性能"},
         ]
@@ -264,7 +287,14 @@ class SQLAgent(BaseAgent):
                 self.log(f"执行已确认的审批计划 [{frozen.get('reason', '')}]")
 
                 self.begin_step("execute_sql")
-                rows, columns = run_sql(sql, strict=True)
+                frozen_params = frozen.get("params") or []
+                if frozen_params:
+                    # 编译产物是 `?` 参数化 SQL：必须绑定冻结时保存的 params
+                    from app.db.connection import execute_warehouse_sql
+                    rows_raw, columns = execute_warehouse_sql(sql, frozen_params)
+                    rows = [dict(zip(columns, r)) for r in rows_raw]
+                else:
+                    rows, columns = run_sql(sql, strict=True)
                 self.end_step("execute_sql")
             else:
                 # ===== 首次请求：planner → compiler → approval_gate → execute =====
@@ -278,11 +308,45 @@ class SQLAgent(BaseAgent):
                         self.name, plan_dict.get("metric"),
                         plan_dict.get("dimensions"), params,
                     )
+                except PlanClarificationNeeded as need:
+                    # 口径不明确：停下等用户澄清，不猜 SQL
+                    self.end_step("plan_and_compile", "blocked", need.reason[:120])
+                    self.log(f"口径不明确，等待澄清：{need.reason[:80]}")
+                    return Message(
+                        sender=self.name,
+                        receiver=message.sender,
+                        msg_type=MessageType.STATUS,
+                        content={
+                            "stage": "clarify",
+                            "needs_clarification": True,
+                            "reason": need.reason,
+                            "missing_fields": need.missing_fields,
+                            "plan": need.plan,
+                            "question": question,
+                        },
+                        conversation_id=message.conversation_id,
+                    )
+                except PlanNotSupported as unsupported:
+                    # 业务性拒绝：口径不支持，明确告知而不是伪装成系统故障
+                    self.end_step("plan_and_compile", "blocked", unsupported.reason[:120])
+                    self.log(f"问题不在支持范围：{unsupported.reason[:80]}")
+                    return Message(
+                        sender=self.name,
+                        receiver=message.sender,
+                        msg_type=MessageType.STATUS,
+                        content={
+                            "stage": "rejected",
+                            "not_supported": True,
+                            "reason": unsupported.reason,
+                            "question": question,
+                        },
+                        conversation_id=message.conversation_id,
+                    )
                 except Exception as exc:
                     self.end_step("plan_and_compile", "error", str(exc)[:120])
                     return self._create_error_response(message, f"查询计划生成失败: {exc}")
 
-                # 统一审批闸：受控链路 + 兜底链路的 SQL 都过一遍 assess_risk
+                # 统一审批闸：编译产物同样要过一遍 assess_risk
                 self.begin_step("approval_gate")
                 verdict = assess_risk(sql)
                 if verdict.decision == "rejected":
@@ -293,7 +357,9 @@ class SQLAgent(BaseAgent):
                     )
                     return self._create_error_response(message, verdict.detail or "SQL 被拒绝")
                 if verdict.decision == "needs_approval":
-                    fp = approval_store.freeze(question, sql, explanation, verdict.reason)
+                    fp = approval_store.freeze(
+                        question, sql, explanation, verdict.reason, params=params
+                    )
                     audit_policy_decision(
                         actor=actor, sql=sql, decision="needs_approval",
                         reason=verdict.reason, fingerprint=fp, detail=verdict.detail,
@@ -329,7 +395,7 @@ class SQLAgent(BaseAgent):
                     rows_raw, columns = execute_warehouse_sql(sql, params)
                     rows = [dict(zip(columns, r)) for r in rows_raw]
                 else:
-                    # 兜底链路：LLM 直写 SQL，run_sql 自带闸门 + parse_error 自愈
+                    # 无参数计划（理论兜底）：直接过闸执行
                     rows, columns = run_sql(sql, strict=True)
                 self.end_step("execute_sql")
 

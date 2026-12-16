@@ -37,11 +37,11 @@ def _auth(username: str) -> dict:
 class TestAccessBoundary:
     """未登录一律 401（全量隔离的核心）"""
 
-    def test_no_token_dashboard_401(self):
-        assert client.get("/api/dashboard/").status_code == 401
+    def test_no_token_agent_status_401(self):
+        assert client.get("/api/query/agent-status").status_code == 401
 
     def test_no_token_query_401(self):
-        assert client.post("/api/query/", json={"question": "x"}).status_code == 401
+        assert client.post("/api/query/multi-agent", json={"question": "x"}).status_code == 401
 
     def test_no_token_users_401(self):
         assert client.get("/api/auth/users").status_code == 401
@@ -84,8 +84,8 @@ class TestAnonymousWhitelist:
 class TestViewerReadOnly:
     """viewer 只能读，写/管理操作全部 403"""
 
-    def test_viewer_can_read_dashboard(self):
-        assert client.get("/api/dashboard/", headers=_auth("viewer")).status_code == 200
+    def test_viewer_can_read_agent_status(self):
+        assert client.get("/api/query/agent-status", headers=_auth("viewer")).status_code == 200
 
     def test_viewer_cannot_list_users(self):
         assert client.get("/api/auth/users", headers=_auth("viewer")).status_code == 403

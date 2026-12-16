@@ -8,6 +8,7 @@ class QueryStatus(str, Enum):
     """查询状态枚举"""
     SUCCESS = "success"
     ERROR = "error"
+    REJECTED = "rejected"  # 口径不支持：不是系统故障，需与 error 区分
     PENDING = "pending"
 
 
