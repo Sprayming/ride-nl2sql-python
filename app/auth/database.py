@@ -227,6 +227,99 @@ def list_all_users() -> List[dict]:
         conn.close()
 
 
+def count_active_admins(exclude_user_id: Optional[int] = None) -> int:
+    """统计启用中的管理员数量，用于防止把最后一个 admin 降级/禁用/删除"""
+    conn = get_user_db()
+    cursor = conn.cursor()
+    try:
+        if exclude_user_id is None:
+            cursor.execute(
+                "SELECT COUNT(*) FROM users WHERE role = ? AND is_active = 1",
+                (ROLE_ADMIN,),
+            )
+        else:
+            cursor.execute(
+                "SELECT COUNT(*) FROM users WHERE role = ? AND is_active = 1 AND id != ?",
+                (ROLE_ADMIN, exclude_user_id),
+            )
+        return int(cursor.fetchone()[0])
+    finally:
+        conn.close()
+
+
+def update_user(
+    user_id: int,
+    role: Optional[str] = None,
+    is_active: Optional[bool] = None,
+    full_name: Optional[str] = None,
+) -> Optional[dict]:
+    """更新用户角色 / 启停 / 姓名（None 表示不改），返回更新后的用户"""
+    fields, params = [], []
+    if role is not None:
+        fields.append("role = ?")
+        params.append(role)
+        # role 是唯一权限来源，is_admin 只做兼容同步
+        fields.append("is_admin = ?")
+        params.append(1 if role == ROLE_ADMIN else 0)
+    if is_active is not None:
+        fields.append("is_active = ?")
+        params.append(1 if is_active else 0)
+    if full_name is not None:
+        fields.append("full_name = ?")
+        params.append(full_name)
+
+    if not fields:
+        return get_user_by_id(user_id)
+
+    conn = get_user_db()
+    cursor = conn.cursor()
+    try:
+        params.append(user_id)
+        cursor.execute(f"UPDATE users SET {', '.join(fields)} WHERE id = ?", params)
+        conn.commit()
+        cursor.execute("SELECT * FROM users WHERE id = ?", (user_id,))
+        row = cursor.fetchone()
+        return _row_to_user(row) if row else None
+    finally:
+        conn.close()
+
+
+def set_user_password(user_id: int, new_password: str) -> bool:
+    """直接设置新密码（管理员重置用，不校验旧密码）"""
+    conn = get_user_db()
+    cursor = conn.cursor()
+    try:
+        cursor.execute(
+            "UPDATE users SET hashed_password = ? WHERE id = ?",
+            (hash_password(new_password), user_id),
+        )
+        conn.commit()
+        return cursor.rowcount > 0
+    except Exception as e:
+        logger.error("重置密码失败: {}", e)
+        conn.rollback()
+        return False
+    finally:
+        conn.close()
+
+
+def delete_user(user_id: int) -> bool:
+    """删除用户及其 API 密钥"""
+    conn = get_user_db()
+    cursor = conn.cursor()
+    try:
+        cursor.execute("DELETE FROM api_keys WHERE user_id = ?", (user_id,))
+        cursor.execute("DELETE FROM users WHERE id = ?", (user_id,))
+        conn.commit()
+        return cursor.rowcount > 0
+    except Exception as e:
+        logger.error("删除用户失败: {}", e)
+        conn.rollback()
+        return False
+    finally:
+        conn.close()
+
+
 def authenticate_user(username: str, password: str) -> Optional[dict]:
     """验证用户身份"""
     user = get_user_by_username(username)

@@ -130,7 +130,7 @@ def require_roles(*allowed_roles: str):
             return current_user
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail=f"权限不足，需要以下角色之一: {', '.join(sorted(allowed))}",
+            detail=f"权限不足：当前角色为 {role}，此操作需要 {', '.join(sorted(allowed))} 权限",
         )
 
     return _checker

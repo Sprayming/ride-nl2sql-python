@@ -187,6 +187,20 @@ async def analysis_page():
     return {"message": "analysis.html not found"}
 
 
+@app.get("/admin", tags=["Root"])
+async def admin_console_page():
+    """管理者后台：账号与权限管理（仅 admin，页面内再校验一次角色）。"""
+    from fastapi.responses import FileResponse
+
+    static_file = os.path.join(os.path.dirname(__file__), "static", "admin.html")
+    if os.path.exists(static_file):
+        return FileResponse(
+            static_file,
+            headers={"Cache-Control": "no-cache, no-store, must-revalidate"},
+        )
+    return {"message": "admin.html not found"}
+
+
 @app.get("/apiview", tags=["Root"])
 async def api_view():
     """离线版 API 文档（不依赖外网 CDN，WorkBuddy 预览面板可用）"""

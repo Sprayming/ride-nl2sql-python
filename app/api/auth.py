@@ -3,10 +3,13 @@ from loguru import logger
 
 from app.auth.models import (
     UserCreate, UserLogin, UserResponse, UserPublic, Token, PasswordChange,
-    ROLE_ADMIN,
+    UserUpdate, PasswordReset,
+    ROLE_ADMIN, ROLES, ROLE_LABELS,
 )
 from app.auth.database import (
-    create_user, get_user_by_username, authenticate_user, create_api_key, list_all_users,
+    create_user, get_user_by_username, get_user_by_id, authenticate_user,
+    create_api_key, list_all_users, update_user, set_user_password,
+    delete_user, count_active_admins,
 )
 from app.auth.jwt_handler import create_access_token
 from app.auth.dependencies import get_current_user, get_current_active_user, require_roles
@@ -57,6 +60,13 @@ async def login_user(user: UserLogin):
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail="用户名或密码错误",
                 headers={"WWW-Authenticate": "Bearer"},
+            )
+
+        # 被管理员禁用的账号不能登录（否则拿到 token 也只会处处 403）
+        if not authenticated_user.get("is_active", False):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="账号已被禁用，请联系管理员",
             )
         
         # 创建访问令牌（把 role 也放进 payload，前端可直接读取）
@@ -177,3 +187,143 @@ async def list_users(current_user: dict = Depends(require_roles(ROLE_ADMIN))):
     admin 登录可拿到完整用户列表；viewer / analyst 调用会返回 403。
     """
     return list_all_users()
+
+
+# ===== 管理者后台：账号与权限管理（全部仅 admin）=====
+
+@router.get("/roles")
+async def list_roles(current_user: dict = Depends(require_roles(ROLE_ADMIN))):
+    """角色字典，供管理后台渲染下拉框"""
+    return [{"value": r, "label": ROLE_LABELS.get(r, r)} for r in ROLES]
+
+
+@router.post("/users", response_model=UserResponse, status_code=status.HTTP_201_CREATED)
+async def admin_create_user(
+    user: UserCreate,
+    current_user: dict = Depends(require_roles(ROLE_ADMIN)),
+):
+    """管理员创建账号并直接指定角色"""
+    if user.role not in ROLES:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"角色不合法，可选：{', '.join(ROLES)}",
+        )
+
+    new_user = create_user(
+        username=user.username,
+        email=user.email,
+        password=user.password,
+        full_name=user.full_name,
+        role=user.role,
+    )
+    if new_user is None:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="用户名或邮箱已存在",
+        )
+    logger.info("管理员 {} 创建账号 {}（角色 {}）", current_user["username"], user.username, user.role)
+    return new_user
+
+
+@router.patch("/users/{user_id}", response_model=UserResponse)
+async def admin_update_user(
+    user_id: int,
+    payload: UserUpdate,
+    current_user: dict = Depends(require_roles(ROLE_ADMIN)),
+):
+    """管理员修改账号角色 / 启停状态 / 姓名"""
+    target = get_user_by_id(user_id)
+    if target is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="用户不存在")
+
+    if payload.role is not None and payload.role not in ROLES:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"角色不合法，可选：{', '.join(ROLES)}",
+        )
+
+    # 改自己会导致当前会话权限立刻变化，统一禁止，避免把自己锁在门外
+    if user_id == current_user["id"] and (
+        payload.role is not None or payload.is_active is not None
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="不能修改当前登录账号的角色或状态",
+        )
+
+    demote = payload.role is not None and payload.role != ROLE_ADMIN
+    deactivate = payload.is_active is False
+    if target["role"] == ROLE_ADMIN and (demote or deactivate):
+        if count_active_admins(exclude_user_id=user_id) == 0:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="至少要保留一个启用的管理员账号",
+            )
+
+    updated = update_user(
+        user_id,
+        role=payload.role,
+        is_active=payload.is_active,
+        full_name=payload.full_name,
+    )
+    if updated is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="用户不存在")
+
+    logger.info(
+        "管理员 {} 修改账号 {}：role={} is_active={}",
+        current_user["username"], target["username"], payload.role, payload.is_active,
+    )
+    return updated
+
+
+@router.post("/users/{user_id}/password")
+async def admin_reset_password(
+    user_id: int,
+    payload: PasswordReset,
+    current_user: dict = Depends(require_roles(ROLE_ADMIN)),
+):
+    """管理员重置指定账号的密码（无需旧密码）"""
+    target = get_user_by_id(user_id)
+    if target is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="用户不存在")
+
+    if not set_user_password(user_id, payload.new_password):
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="密码重置失败，请稍后重试",
+        )
+
+    logger.info("管理员 {} 重置了账号 {} 的密码", current_user["username"], target["username"])
+    return {"message": f"账号 {target['username']} 的密码已重置"}
+
+
+@router.delete("/users/{user_id}")
+async def admin_delete_user(
+    user_id: int,
+    current_user: dict = Depends(require_roles(ROLE_ADMIN)),
+):
+    """管理员删除账号"""
+    if user_id == current_user["id"]:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="不能删除当前登录账号",
+        )
+
+    target = get_user_by_id(user_id)
+    if target is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="用户不存在")
+
+    if target["role"] == ROLE_ADMIN and count_active_admins(exclude_user_id=user_id) == 0:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="至少要保留一个启用的管理员账号",
+        )
+
+    if not delete_user(user_id):
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="删除失败，请稍后重试",
+        )
+
+    logger.info("管理员 {} 删除了账号 {}", current_user["username"], target["username"])
+    return {"message": f"账号 {target['username']} 已删除"}

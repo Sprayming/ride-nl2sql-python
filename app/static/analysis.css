@@ -48,3 +48,6 @@
 .agent-steps li.is-blocked{border-color:#e8d3a0;background:#fffdf5}
 .agent-steps li.is-blocked .agent-index{background:#f7ecd2;color:#9a6a10}
 .agent-steps li.is-blocked .agent-state{color:#9a6a10}
+.run-error{margin:0 0 14px;padding:12px 14px;border:1px solid #e6b8b3;border-radius:8px;background:#fdeceb;color:#8f332b;font-size:12px;line-height:1.7}
+.run-error p{margin:0}
+.run-error button{margin-top:10px;padding:7px 12px;font-size:12px}

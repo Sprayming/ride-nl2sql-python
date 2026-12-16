@@ -5,9 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>网约车分析与报告工作台</title>
   <link rel="stylesheet" href="/static/nlsql.css?v=1">
-  <link rel="stylesheet" href="/static/analysis.css?v=5">
-  <script src="/static/auth.js"></script>
-  <script src="/static/analysis.js?v=8" defer></script>
+  <link rel="stylesheet" href="/static/analysis.css?v=6">
+  <script src="/static/auth.js?v=2"></script>
+  <script src="/static/analysis.js?v=9" defer></script>
 </head>
 <body>
 <aside class="sidebar">
@@ -28,6 +28,10 @@
 <div id="view-workspace">
   <header>
     <span>工作区 / 分析与报告</span>
+    <div class="header-actions">
+      <a class="quiet analysis-entry" href="/admin" data-rbac="admin">管理者后台 ↗</a>
+      <button class="quiet" type="button" data-logout>退出登录</button>
+    </div>
   </header>
 
   <div class="intro analysis-intro">
@@ -86,6 +90,10 @@
     </div>
     <div id="agent-run" hidden>
       <p id="run-note" class="run-note">正在启动多 Agent 协作…</p>
+      <div id="run-error" class="run-error" role="alert" hidden>
+        <p id="run-error-text"></p>
+        <button id="run-error-login" class="secondary" type="button" hidden>重新登录</button>
+      </div>
       <ol id="agent-steps" class="agent-steps">
         <li data-agent="sql_agent">
           <span class="agent-index">01</span><div><b>SQLAgent</b><small>生成并执行数据查询</small></div>
@@ -223,6 +231,10 @@
 <div id="view-history" hidden>
   <header>
     <span>工作区 / 查询历史</span>
+    <div class="header-actions">
+      <a class="quiet analysis-entry" href="/admin" data-rbac="admin">管理者后台 ↗</a>
+      <button class="quiet" type="button" data-logout>退出登录</button>
+    </div>
   </header>
 
   <div class="intro analysis-intro">

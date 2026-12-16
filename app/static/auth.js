@@ -90,7 +90,25 @@
       }
     },
 
-    init: function () { this.applyPermissions(); }
+    /** 退出登录：清掉本地凭证并回到登录页 */
+    logout: function () {
+      localStorage.removeItem(TOKEN_KEY);
+      localStorage.removeItem(ROLE_KEY);
+      location.href = '/login';
+    },
+
+    init: function () {
+      this.applyPermissions();
+      var self = this;
+      // 任何带 data-logout 的元素都能退出登录，页面无需各自重复实现
+      var triggers = document.querySelectorAll('[data-logout]');
+      for (var i = 0; i < triggers.length; i++) {
+        triggers[i].addEventListener('click', function (event) {
+          event.preventDefault();
+          self.logout();
+        });
+      }
+    }
   };
 
   if (document.readyState === 'loading') {

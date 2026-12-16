@@ -220,6 +220,40 @@ function setRunState(running) {
   });
 }
 
+function clearRunError() {
+  $('run-error').hidden = true;
+  $('run-error-text').textContent = '';
+  $('run-error-login').hidden = true;
+}
+
+function showRunError(message, needLogin) {
+  $('run-error-text').textContent = message;
+  $('run-error-login').hidden = !needLogin;
+  $('run-error').hidden = false;
+}
+
+// 失败时把原因写在失败位置：区分权限、登录和普通服务错误，并清掉误导性的“执行中”。
+function handleRunFailure(error, fallbackNote) {
+  const status = error && error.status;
+  const role = (window.Rbac && window.Rbac.role && window.Rbac.role()) || '';
+  const message = (error && error.message) || '分析服务暂时不可用，请稍后重试。';
+  if (status === 403) {
+    $('stage-badge').textContent = '权限不足';
+    $('run-note').textContent = '请求在权限校验阶段被拒绝，三个 Agent 均未执行，也没有查询数据库。';
+    showRunError(`当前账号角色${role ? `：${role}` : ''}。${message}`, true);
+  } else if (status === 401) {
+    $('stage-badge').textContent = '登录已过期';
+    $('run-note').textContent = '登录状态已失效，本次请求未执行。';
+    showRunError(message, true);
+  } else {
+    $('stage-badge').textContent = '生成失败';
+    $('run-note').textContent = fallbackNote;
+    showRunError(message, false);
+  }
+  renderAgentSteps([], '未执行');
+  notice(message);
+}
+
 async function request(question, confirm) {
   const payload = {question};
   if (confirm) payload.confirm = confirm;
@@ -231,8 +265,15 @@ async function request(question, confirm) {
   let data;
   try { data = await response.json(); } catch { data = {}; }
   if (!response.ok) {
-    const detail = typeof data.detail === 'string' ? data.detail : data.detail && data.detail.message;
-    throw new Error(detail || '分析服务暂时不可用，请稍后重试。');
+    const detail = typeof data.detail === 'string'
+      ? data.detail
+      : data.detail && (data.detail.message || data.detail.reason);
+    const fallback = response.status === 401 ? '登录已过期，请重新登录。'
+      : response.status === 403 ? '当前账号没有分析权限。'
+      : '分析服务暂时不可用，请稍后重试。';
+    const error = new Error(detail || fallback);
+    error.status = response.status;
+    throw error;
   }
   if (data.stage === 'error' || data.error) throw new Error(data.error || '多 Agent 分析失败。');
   return data;
@@ -450,6 +491,7 @@ async function runAnalysis(question) {
   hideApproval();
   hideClarify();
   hideConfirm();
+  clearRunError();
   try {
     const data = await request(question);
     if (data.stage === 'needs_approval') {
@@ -479,9 +521,7 @@ async function runAnalysis(question) {
     $('report').scrollIntoView({behavior: 'smooth', block: 'start'});
   } catch (error) {
     currentResult = null;
-    $('stage-badge').textContent = '生成失败';
-    $('run-note').textContent = '本次协作未能完成，请检查问题或后端服务后重试。';
-    notice(error.message);
+    handleRunFailure(error, '本次协作未能完成，具体原因见上方提示。');
   } finally {
     setBusy(false);
   }
@@ -508,6 +548,7 @@ $('approval-confirm').addEventListener('click', async () => {
   $('report').hidden = true;
   $('result-content').hidden = true;
   $('source-panel').hidden = true;
+  clearRunError();
   try {
     const data = await request(question, fingerprint);
     if (data.stage === 'needs_approval') {
@@ -519,12 +560,18 @@ $('approval-confirm').addEventListener('click', async () => {
     $('report').scrollIntoView({behavior: 'smooth', block: 'start'});
   } catch (error) {
     currentResult = null;
-    $('stage-badge').textContent = '生成失败';
-    $('run-note').textContent = '确认后执行失败，请重试或调整问题。';
-    notice(error.message);
+    handleRunFailure(error, '确认后执行失败，具体原因见上方提示。');
   } finally {
     setBusy(false);
   }
+});
+
+$('run-error-login').addEventListener('click', () => {
+  try {
+    localStorage.removeItem('ride_token');
+    localStorage.removeItem('ride_role');
+  } catch (e) { /* ignore */ }
+  location.href = '/login';
 });
 
 $('approval-cancel').addEventListener('click', () => {

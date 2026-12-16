@@ -79,3 +79,15 @@ class PasswordChange(BaseModel):
     """密码修改模型"""
     old_password: str = Field(..., description="旧密码")
     new_password: str = Field(..., min_length=6, max_length=100, description="新密码")
+
+
+class UserUpdate(BaseModel):
+    """管理员修改用户信息（字段为 None 表示不改）"""
+    role: Optional[str] = Field(None, description=f"角色: {', '.join(ROLES)}")
+    is_active: Optional[bool] = Field(None, description="是否启用")
+    full_name: Optional[str] = Field(None, max_length=100, description="全名")
+
+
+class PasswordReset(BaseModel):
+    """管理员重置他人密码"""
+    new_password: str = Field(..., min_length=6, max_length=100, description="新密码")

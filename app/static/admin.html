@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>管理者后台 · 网约车数据分析系统</title>
+  <link rel="stylesheet" href="/static/nlsql.css?v=1">
+  <link rel="stylesheet" href="/static/analysis.css?v=6">
+  <style>
+    .admin-panel{margin-top:18px}
+    .admin-table-wrap{margin:0 -4px;overflow:auto}
+    .admin-table{width:100%}
+    .admin-table th{white-space:nowrap;font-size:11px}
+    .admin-table td{vertical-align:middle;text-align:left;white-space:nowrap;font-size:12px}
+    .admin-table td:last-child{text-align:left}
+    .admin-table tr.is-me{background:#f8fbf6}
+    .admin-name{display:block;font-weight:650;font-size:12px}
+    .admin-sub{display:block;color:var(--muted);font-size:10px;margin-top:2px}
+    .admin-self{padding:1px 7px;border-radius:20px;background:var(--mint);color:var(--green);font-size:9px;font-weight:650;margin-left:6px}
+    .admin-role{width:auto;min-height:32px;margin:0;padding:5px 8px;font-size:11px;background:#fff}
+    .admin-state{display:inline-flex;align-items:center;gap:6px;font-size:11px;color:#3b7055}
+    .admin-state::before{content:"";width:6px;height:6px;border-radius:50%;background:#6ca585}
+    .admin-state.is-off{color:#8d681e}
+    .admin-state.is-off::before{background:#c6a04c}
+    .admin-actions{display:flex;flex-wrap:wrap;gap:6px}
+    .admin-btn{margin:0;padding:6px 10px;border-radius:8px;border:1px solid #dce7df;background:var(--mint);color:var(--green);font-size:11px;line-height:1.4}
+    .admin-btn:hover{border-color:var(--green);background:#fff}
+    .admin-btn.is-danger{background:#fdeceb;border-color:#eccfcc;color:#a14c2c}
+    .admin-btn.is-danger:hover{background:#fff;border-color:#c98c84}
+    .admin-btn:disabled{opacity:.45;cursor:not-allowed}
+    .admin-reset{display:flex;align-items:center;gap:6px}
+    .admin-reset input{width:150px;min-height:30px;margin:0;padding:5px 8px;font-size:11px}
+    .admin-notice{margin-bottom:16px;padding:12px 15px;border-radius:10px;font-size:12px;line-height:1.7;background:var(--mint);color:#2f6a52;border:1px solid #d5e4d8}
+    .admin-notice.is-error{background:#fdeceb;border-color:#e6b8b3;color:#8f332b}
+    .admin-notice.is-warn{background:#fff6e5;border-color:#e8d3a0;color:#8a6115}
+    .admin-link-btn{display:inline-block;text-decoration:none}
+    .admin-create-panel .submit-row{margin-top:18px}
+    .admin-create-panel .submit-row>span{max-width:430px;line-height:1.6}
+    @media(max-width:650px){
+      .admin-table th,.admin-table td{padding:8px 7px}
+      .admin-reset{flex-wrap:wrap}
+      .admin-reset input{width:120px}
+      .admin-create-panel .submit-row{display:block}
+      .admin-create-panel .submit-row button{margin-top:12px;width:100%}
+    }
+  </style>
+  <script src="/static/auth.js?v=2"></script>
+  <script src="/static/admin.js?v=1" defer></script>
+</head>
+<body>
+<aside class="sidebar">
+  <a class="brand" href="/">Ride<span>DATA STUDIO</span></a>
+  <div class="sidebar-title">管理区 · 账号与角色</div>
+  <nav aria-label="管理区">
+    <a class="active" href="/admin">⚙ 管理者后台</a>
+    <a href="/">◈ 分析工作台</a>
+  </nav>
+  <div class="sidebar-note">
+    <span class="dot"></span> 仅管理员可见<br><strong>账号 · 角色 · 状态</strong>
+    <p>每一处权限判定都在服务端执行，前端隐藏只作为体验优化。</p>
+  </div>
+  <footer>RBAC · 4 级角色<br>admin &gt; analyst &gt; operator &gt; viewer</footer>
+</aside>
+
+<main id="workspace">
+  <header>
+    <span>管理区 / 账号与权限</span>
+    <div class="header-actions">
+      <a class="quiet analysis-entry" href="/">← 返回工作台</a>
+      <button class="quiet" type="button" data-logout>退出登录</button>
+    </div>
+  </header>
+
+  <div class="intro analysis-intro">
+    <p class="eyebrow">ADMIN CONSOLE</p>
+    <h1>账号与权限，<br>都在这一页。</h1>
+    <p>新增账号、调整角色、启停与重置密码，保存即生效。这个页面只对管理员开放，其他角色进来会被拦下。</p>
+  </div>
+
+  <div id="admin-notice" class="admin-notice" role="status" aria-live="polite" hidden></div>
+
+  <section id="admin-denied" class="panel" hidden>
+    <div class="panel-heading">
+      <span class="step-number">!</span><h2>无法访问管理者后台</h2>
+      <span id="denied-role" class="status-pill"></span>
+    </div>
+    <p id="denied-detail" class="report-summary"></p>
+    <div class="report-actions">
+      <a class="primary admin-link-btn" href="/">返回工作台</a>
+      <a class="secondary admin-link-btn" href="/login">用管理员账号登录</a>
+    </div>
+  </section>
+
+  <div id="admin-console" hidden>
+  <section class="panel">
+    <div class="panel-heading">
+      <span class="step-number">01</span><h2>账号列表</h2>
+      <span id="admin-count" class="status-pill">加载中</span>
+      <button id="admin-refresh" class="secondary csv-button" type="button">刷新</button>
+    </div>
+    <div class="admin-table-wrap">
+      <table class="admin-table">
+        <thead>
+        <tr><th>账号</th><th>姓名 / 邮箱</th><th>角色</th><th>状态</th><th>最近登录</th><th>操作</th></tr>
+        </thead>
+        <tbody id="admin-rows"></tbody>
+      </table>
+      <div id="admin-empty" class="mini-empty" hidden>暂无账号</div>
+    </div>
+    <p class="evidence-caption">当前登录账号不能修改自己的角色或状态、也不能删除自己；系统始终保留至少一个启用的管理员。</p>
+  </section>
+
+  <section class="panel admin-panel admin-create-panel">
+    <div class="panel-heading"><span class="step-number">02</span><h2>新建账号</h2></div>
+    <form id="admin-create-form">
+      <div class="form-grid">
+        <label>账号 <input id="new-username" autocomplete="off" required minlength="3" placeholder="例如 zhangsan"></label>
+        <label>姓名（选填） <input id="new-fullname" autocomplete="off" placeholder="例如 张三"></label>
+        <label>邮箱 <input id="new-email" type="email" autocomplete="off" required placeholder="name@example.com"></label>
+        <label>初始密码 <input id="new-password" type="text" required minlength="6" placeholder="至少 6 位"></label>
+        <label>角色 <select id="new-role"></select></label>
+      </div>
+      <div class="submit-row">
+        <span>创建后把初始密码告诉对方，登录即可按所选角色使用系统。</span>
+        <button id="admin-create-submit" class="primary" type="submit">创建账号</button>
+      </div>
+    </form>
+  </section>
+
+  <section class="panel admin-panel">
+    <div class="panel-heading"><span class="step-number">03</span><h2>角色权限说明</h2></div>
+    <dl class="evidence-list">
+      <div><dt>管理员</dt><dd>全部功能 + 账号与权限管理、清理任务</dd></div>
+      <div><dt>分析师</dt><dd>多 Agent 分析与报告、查看执行明细</dd></div>
+      <div><dt>运营</dt><dd>写入 SQL、删除查询历史与任务</dd></div>
+      <div><dt>只读</dt><dd>只能查看分析结果与查询历史</dd></div>
+    </dl>
+    <p class="evidence-caption">角色有层级：高角色自动拥有低角色的全部权限。</p>
+  </section>
+  </div>
+
+  <footer class="main-footer">RBAC 四层校验：未登录 401 · 越权 403 · 前端隐藏入口 · 服务端兜底判定</footer>
+</main>
+</body>
+</html>

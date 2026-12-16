@@ -6,13 +6,15 @@
   <title>登录 · 网约车数据分析系统</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
+    [hidden] { display: none !important; }
     body {
       font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
       background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
       min-height: 100vh; display: flex; align-items: center; justify-content: center;
+      padding: 24px 16px;
     }
     .card {
-      background: #fff; border-radius: 14px; padding: 36px 32px; width: 360px;
+      background: #fff; border-radius: 14px; padding: 36px 32px; width: 380px;
       box-shadow: 0 12px 40px rgba(0,0,0,.2);
     }
     h1 { font-size: 20px; color: #1a202c; margin-bottom: 4px; text-align: center; }
@@ -28,13 +30,14 @@
       background: #667eea; color: #fff; font-size: 15px; cursor: pointer; transition: background .2s;
     }
     button:hover { background: #5568d3; }
+    button:disabled { opacity: .6; cursor: wait; }
     .chips { display: flex; gap: 6px; margin-top: 14px; flex-wrap: wrap; }
     .chip {
       flex: 1; font-size: 11px; padding: 7px 4px; background: #f7fafc; color: #4a5568;
       border: 1px solid #e2e8f0; border-radius: 6px; cursor: pointer; text-align: center;
     }
     .chip:hover { background: #edf2f7; border-color: #667eea; }
-    .error { color: #e53e3e; font-size: 12px; margin-top: 10px; min-height: 16px; }
+    .error { color: #e53e3e; font-size: 12px; margin-top: 10px; min-height: 16px; line-height: 1.6; }
     .demo-box {
       margin-top: 20px; padding: 12px; background: #f7fafc; border: 1px dashed #cbd5e0;
       border-radius: 8px; font-size: 11px; color: #718096; line-height: 1.7;
@@ -42,31 +45,63 @@
     .demo-box b { color: #2d3748; }
     .back { display: block; text-align: center; margin-top: 16px; font-size: 12px; color: #a0aec0; text-decoration: none; }
     .back:hover { color: #667eea; }
+    .switch-line { margin-top: 14px; text-align: center; font-size: 12px; color: #718096; }
+    .switch-line a { color: #667eea; text-decoration: none; font-weight: 600; }
+    .switch-line a:hover { text-decoration: underline; }
+    .session {
+      display: flex; align-items: center; flex-wrap: wrap; gap: 6px; justify-content: center;
+      margin-bottom: 18px; padding: 9px 12px; border-radius: 8px;
+      background: #eef2ff; color: #4a5568; font-size: 12px;
+    }
+    .session b { color: #4338ca; font-weight: 650; }
+    .session a { color: #667eea; text-decoration: none; font-weight: 600; }
+    .session a:hover { text-decoration: underline; }
   </style>
 </head>
 <body>
   <div class="card">
     <h1>🚗 网约车数据分析系统</h1>
-    <div class="sub">RBAC 演示 · 请登录</div>
+    <div class="sub" id="card-sub">RBAC 演示 · 请登录</div>
 
-    <form id="loginForm" onsubmit="return doLogin(event)">
+    <div class="session" id="session" hidden>
+      当前已登录：<b id="session-role">—</b>
+      <a href="/">进入工作台</a>
+      <span>·</span>
+      <a href="#" id="session-logout">退出登录</a>
+    </div>
+
+    <form id="loginForm">
       <label for="username">账号</label>
       <input type="text" id="username" value="admin" autocomplete="username" />
       <label for="password">密码</label>
       <input type="password" id="password" value="Admin@123" autocomplete="current-password" />
-      <button type="submit">登 录</button>
+      <button type="submit" id="login-submit">登 录</button>
     </form>
+    <div class="switch-line" id="login-switch">还没有账号？<a href="#" id="to-register">注册一个 →</a></div>
 
-    <div class="chips">
-      <div class="chip" onclick="fill('admin','Admin@123')">👑 管理员</div>
-      <div class="chip" onclick="fill('analyst','Analyst@123')">📊 分析师</div>
-      <div class="chip" onclick="fill('operator','Operator@123')">🛠 运营</div>
-      <div class="chip" onclick="fill('viewer','Viewer@123')">👁 只读</div>
+    <form id="registerForm" hidden>
+      <label for="reg-username">账号</label>
+      <input type="text" id="reg-username" autocomplete="username" minlength="3" placeholder="至少 3 位" />
+      <label for="reg-fullname">姓名（选填）</label>
+      <input type="text" id="reg-fullname" autocomplete="name" placeholder="例如 张三" />
+      <label for="reg-email">邮箱</label>
+      <input type="email" id="reg-email" autocomplete="email" placeholder="name@example.com" />
+      <label for="reg-password">密码</label>
+      <input type="password" id="reg-password" autocomplete="new-password" minlength="6" placeholder="至少 6 位" />
+      <button type="submit" id="register-submit">注 册</button>
+    </form>
+    <div class="switch-line" id="register-switch" hidden>已有账号？<a href="#" id="to-login">返回登录 →</a></div>
+
+    <div class="chips" id="demo-chips">
+      <div class="chip" data-fill="admin">👑 管理员</div>
+      <div class="chip" data-fill="analyst">📊 分析师</div>
+      <div class="chip" data-fill="operator">🛠 运营</div>
+      <div class="chip" data-fill="viewer">👁 只读</div>
     </div>
 
     <div class="error" id="err"></div>
 
-    <div class="demo-box">
+    <div class="demo-box" id="demo-box">
       <b>演示账号（已预置，启动即有）：</b><br>
       admin / Admin@123 — 管理员，可看用户列表、清理任务<br>
       analyst / Analyst@123 — 分析师，可多智能体分析<br>
@@ -77,43 +112,177 @@
     <a class="back" href="/">← 返回首页</a>
   </div>
 
+  <script src="/static/auth.js?v=2"></script>
   <script>
     const ACCOUNTS = {
-      admin:    { pwd: 'Admin@123' },
-      analyst:  { pwd: 'Analyst@123' },
-      operator: { pwd: 'Operator@123' },
-      viewer:   { pwd: 'Viewer@123' },
+      admin:    'Admin@123',
+      analyst:  'Analyst@123',
+      operator: 'Operator@123',
+      viewer:   'Viewer@123',
     };
-    function fill(u, p) {
-      document.getElementById('username').value = u;
-      document.getElementById('password').value = p;
-      document.getElementById('err').textContent = '';
+    const ROLE_LABEL = { admin: '管理员', analyst: '分析师', operator: '运营', viewer: '只读查看者' };
+    const TOKEN_KEY = 'ride_token';
+    const ROLE_KEY = 'ride_role';
+
+    const $ = id => document.getElementById(id);
+
+    function fill(username) {
+      $('username').value = username;
+      $('password').value = ACCOUNTS[username] || '';
+      $('err').textContent = '';
     }
-    async function doLogin(e) {
-      e.preventDefault();
-      const err = document.getElementById('err');
-      err.textContent = '';
-      const username = document.getElementById('username').value.trim();
-      const password = document.getElementById('password').value;
+
+    /* 后端统一错误体是 {message}，参数校验错误才是 {detail:[...]}，两种都兼容 */
+    function errorText(data, fallback) {
+      if (!data) return fallback;
+      const detail = data.message || data.detail;
+      if (typeof detail === 'string' && detail) return detail;
+      if (Array.isArray(detail)) {
+        const msg = detail.map(d => d && d.msg).filter(Boolean).join('；');
+        if (msg) return msg;
+      }
+      return fallback;
+    }
+
+    function roleFromToken() {
       try {
-        const r = await fetch('/api/auth/login', {
+        const token = localStorage.getItem(TOKEN_KEY) || '';
+        const payload = JSON.parse(atob((token.split('.')[1] || '').replace(/-/g, '+').replace(/_/g, '/')));
+        if (payload.exp && payload.exp * 1000 < Date.now()) return '';
+        return payload.role || '';
+      } catch (e) {
+        return '';
+      }
+    }
+
+    function refreshSession() {
+      const role = roleFromToken();
+      if (!role) {
+        localStorage.removeItem(TOKEN_KEY);
+        localStorage.removeItem(ROLE_KEY);
+        $('session').hidden = true;
+        return;
+      }
+      $('session-role').textContent = ROLE_LABEL[role] || role;
+      $('session').hidden = false;
+    }
+
+    function showMode(mode) {
+      const register = mode === 'register';
+      $('loginForm').hidden = register;
+      $('login-switch').hidden = register;
+      $('registerForm').hidden = !register;
+      $('register-switch').hidden = !register;
+      $('demo-chips').hidden = register;
+      $('demo-box').hidden = register;
+      $('card-sub').textContent = register ? '注册新账号 · 默认「只读查看者」' : 'RBAC 演示 · 请登录';
+      $('err').textContent = '';
+      (register ? $('reg-username') : $('username')).focus();
+    }
+
+    async function login(username, password) {
+      const resp = await fetch('/api/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username, password }),
+      });
+      const data = await resp.json().catch(() => ({}));
+      if (!resp.ok) throw new Error(errorText(data, '登录失败'));
+      localStorage.setItem(TOKEN_KEY, data.access_token);
+      localStorage.setItem(ROLE_KEY, data.role || '');
+      location.href = '/';
+    }
+
+    async function doLogin(event) {
+      event.preventDefault();
+      $('err').textContent = '';
+      const username = $('username').value.trim();
+      const password = $('password').value;
+      if (!username || !password) {
+        $('err').textContent = '请输入账号和密码。';
+        return;
+      }
+      const button = $('login-submit');
+      button.disabled = true;
+      button.textContent = '登录中…';
+      try {
+        await login(username, password);
+      } catch (ex) {
+        $('err').textContent = ex.message || '登录失败';
+      } finally {
+        button.disabled = false;
+        button.textContent = '登 录';
+      }
+    }
+
+    async function doRegister(event) {
+      event.preventDefault();
+      $('err').textContent = '';
+      const username = $('reg-username').value.trim();
+      const fullName = $('reg-fullname').value.trim();
+      const email = $('reg-email').value.trim();
+      const password = $('reg-password').value;
+
+      if (username.length < 3) {
+        $('err').textContent = '账号至少 3 位。';
+        return;
+      }
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+        $('err').textContent = '邮箱格式不正确，例如 name@example.com。';
+        return;
+      }
+      if (password.length < 6) {
+        $('err').textContent = '密码至少 6 位。';
+        return;
+      }
+
+      const button = $('register-submit');
+      button.disabled = true;
+      button.textContent = '注册中…';
+      try {
+        const resp = await fetch('/api/auth/register', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ username, password }),
+          body: JSON.stringify({
+            username,
+            email,
+            password,
+            full_name: fullName || null,
+            role: 'viewer',
+          }),
         });
-        const data = await r.json();
-        if (!r.ok) {
-          err.textContent = (data && data.detail) ? data.detail : '登录失败';
-          return false;
-        }
-        localStorage.setItem('ride_token', data.access_token);
-        localStorage.setItem('ride_role', data.role || '');
-        location.href = '/';
+        const data = await resp.json().catch(() => ({}));
+        if (!resp.ok) throw new Error(errorText(data, '注册失败'));
+        // 注册成功后直接登录，省掉一次手输密码
+        await login(username, password);
       } catch (ex) {
-        err.textContent = '网络错误：' + ex.message;
+        $('err').textContent = ex.message || '注册失败';
+        button.disabled = false;
+        button.textContent = '注 册';
       }
-      return false;
     }
+
+    $('loginForm').addEventListener('submit', doLogin);
+    $('registerForm').addEventListener('submit', doRegister);
+
+    $('to-register').addEventListener('click', e => { e.preventDefault(); showMode('register'); });
+    $('to-login').addEventListener('click', e => { e.preventDefault(); showMode('login'); });
+
+    $('demo-chips').addEventListener('click', e => {
+      const chip = e.target.closest('[data-fill]');
+      if (chip) fill(chip.getAttribute('data-fill'));
+    });
+
+    $('session-logout').addEventListener('click', e => {
+      e.preventDefault();
+      localStorage.removeItem(TOKEN_KEY);
+      localStorage.removeItem(ROLE_KEY);
+      $('session').hidden = true;
+      $('err').textContent = '';
+      $('card-sub').textContent = '已退出登录 · 请重新登录';
+    });
+
+    refreshSession();
   </script>
 </body>
 </html>

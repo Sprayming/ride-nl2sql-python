@@ -6,6 +6,7 @@
   3. 角色层级：高角色自动覆盖低角色要求（operator 可过写入鉴权，analyst 可过多智能体）
 """
 import pytest
+import uuid
 from unittest.mock import patch
 from fastapi.testclient import TestClient
 
@@ -170,3 +171,126 @@ class TestAdminFullAccess:
         assert resp.status_code == 200
         names = {u["username"] for u in resp.json()}
         assert {"admin", "analyst", "operator", "viewer"} <= names
+
+
+class TestAdminUserManagement:
+    """管理者后台接口：只有 admin 能建号/改角色/重置密码/删除"""
+
+    @staticmethod
+    def _payload(**overrides) -> dict:
+        name = "t_user_" + uuid.uuid4().hex[:8]
+        data = {
+            "username": name,
+            "email": name + "@example.com",
+            "password": "Test@123",
+            "full_name": "测试账号",
+            "role": "viewer",
+        }
+        data.update(overrides)
+        return data
+
+    def test_non_admin_cannot_create_user(self):
+        for username in ("analyst", "operator", "viewer"):
+            resp = client.post("/api/auth/users", headers=_auth(username), json=self._payload())
+            assert resp.status_code == 403, username
+            assert "权限不足" in resp.json()["message"]
+
+    def test_non_admin_cannot_patch_or_delete_user(self):
+        users = client.get("/api/auth/users", headers=_auth("admin")).json()
+        target_id = next(u["id"] for u in users if u["username"] == "viewer")
+
+        for username in ("analyst", "operator", "viewer"):
+            auth = _auth(username)
+            assert client.patch(
+                f"/api/auth/users/{target_id}", headers=auth, json={"role": "viewer"}
+            ).status_code == 403
+            assert client.post(
+                f"/api/auth/users/{target_id}/password", headers=auth, json={"new_password": "Hack@123"}
+            ).status_code == 403
+            assert client.delete(f"/api/auth/users/{target_id}", headers=auth).status_code == 403
+
+    def test_admin_roles_dictionary(self):
+        resp = client.get("/api/auth/roles", headers=_auth("admin"))
+        assert resp.status_code == 200
+        values = {r["value"] for r in resp.json()}
+        assert values == {"admin", "analyst", "operator", "viewer"}
+        assert client.get("/api/auth/roles", headers=_auth("viewer")).status_code == 403
+
+    def test_admin_full_user_lifecycle(self):
+        admin = _auth("admin")
+        payload = self._payload(role="viewer")
+        created = client.post("/api/auth/users", headers=admin, json=payload)
+        assert created.status_code == 201, created.text
+        user_id = created.json()["id"]
+
+        try:
+            assert created.json()["role"] == "viewer"
+
+            # 改角色：viewer → operator
+            patched = client.patch(
+                f"/api/auth/users/{user_id}", headers=admin, json={"role": "operator"}
+            )
+            assert patched.status_code == 200
+            assert patched.json()["role"] == "operator"
+
+            # 禁用后无法登录
+            disabled = client.patch(
+                f"/api/auth/users/{user_id}", headers=admin, json={"is_active": False}
+            )
+            assert disabled.status_code == 200
+            assert disabled.json()["is_active"] is False
+            assert client.post(
+                "/api/auth/login",
+                json={"username": payload["username"], "password": payload["password"]},
+            ).status_code == 403
+
+            # 重新启用 + 重置密码，新密码可登录
+            assert client.patch(
+                f"/api/auth/users/{user_id}", headers=admin, json={"is_active": True}
+            ).status_code == 200
+            reset = client.post(
+                f"/api/auth/users/{user_id}/password",
+                headers=admin,
+                json={"new_password": "NewPass@123"},
+            )
+            assert reset.status_code == 200
+            assert client.post(
+                "/api/auth/login",
+                json={"username": payload["username"], "password": "NewPass@123"},
+            ).status_code == 200
+
+            # 非法角色被拒
+            assert client.patch(
+                f"/api/auth/users/{user_id}", headers=admin, json={"role": "root"}
+            ).status_code == 400
+        finally:
+            assert client.delete(f"/api/auth/users/{user_id}", headers=admin).status_code == 200
+
+        names = {u["username"] for u in client.get("/api/auth/users", headers=admin).json()}
+        assert payload["username"] not in names
+
+    def test_cannot_modify_or_delete_self(self):
+        admin = _auth("admin")
+        users = client.get("/api/auth/users", headers=admin).json()
+        admin_id = next(u["id"] for u in users if u["username"] == "admin")
+
+        # 改自己的角色/状态会被拒，保证不会当场把自己锁在门外
+        assert client.patch(
+            f"/api/auth/users/{admin_id}", headers=admin, json={"role": "viewer"}
+        ).status_code == 400
+        assert client.delete(f"/api/auth/users/{admin_id}", headers=admin).status_code == 400
+
+        # 只改姓名是允许的
+        assert client.patch(
+            f"/api/auth/users/{admin_id}", headers=admin, json={"full_name": "管理员"}
+        ).status_code == 200
+
+        # 改完 admin 仍在，管理员权限未受影响
+        assert client.get("/api/auth/users", headers=admin).status_code == 200
+
+    def test_duplicate_username_rejected(self):
+        admin = _auth("admin")
+        assert client.post(
+            "/api/auth/users", headers=admin, json=self._payload(username="viewer", email="dup@example.com")
+        ).status_code == 400
+
