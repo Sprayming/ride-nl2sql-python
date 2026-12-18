@@ -3,15 +3,15 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>网约车问数工作台</title>
+  <title>电商售后问数工作台</title>
   <link rel="stylesheet" href="/static/nlsql.css?v=2">
   <script src="/static/auth.js?v=2"></script>
   <script src="/static/nlsql.js?v=2" defer></script>
 </head>
 <body>
 <aside class="sidebar">
-  <a class="brand" href="/">Ride<span>DATA STUDIO</span></a>
-  <div class="sidebar-title">网约车业务 · 问数 Agent</div>
+  <a class="brand" href="/">Ecom<span>DATA STUDIO</span></a>
+  <div class="sidebar-title">电商售后业务 · 问数 Agent</div>
   <nav aria-label="工作区">
     <a class="active" href="#workspace">◈ 问数工作台</a>
     <a href="/analysis">▧ 分析与报告 ↗</a>
@@ -21,12 +21,12 @@
     <span class="dot"></span> 真实数据集<br><strong>2026 年 8—10 月</strong>
     <p>每次查询使用一个指标，最多两个分组维度。金额单位：元。</p>
   </div>
-  <footer>FastAPI · LangGraph<br>业务语义层 + MySQL 数仓</footer>
+  <footer>FastAPI · LangGraph<br>业务语义层 + 本地电商数仓</footer>
 </aside>
 
 <main id="workspace">
   <header>
-    <span>工作区 / 网约车问数</span>
+    <span>工作区 / 电商售后问数</span>
     <div class="header-actions">
       <a class="quiet analysis-entry" href="/analysis">分析与报告 ↗</a>
       <button id="new-session" class="quiet">新建会话 ↗</button>
@@ -36,15 +36,15 @@
   <div class="intro">
     <p class="eyebrow">ASK WITH CONTEXT</p>
     <h1>把问题说清楚，<br>让数据回答你。</h1>
-    <p>先明确指标和时间，再核对确认卡。确认之后才会查询 MySQL 数仓。</p>
+    <p>先明确指标和时间，再核对确认卡。确认之后才会查询电商数仓。</p>
   </div>
 
   <section id="examples">
     <div class="section-title"><h2>从一个明确的问题开始</h2><span>单指标 · 最多两个维度</span></div>
     <div class="examples">
-      <button data-example="gmv"><b>每日成交额</b><span>8 月 · 按天查看已完成订单金额 ↗</span></button>
-      <button data-example="cancel_rate"><b>城市取消率</b><span>8 月 · 按城市对比应答后取消占比 ↗</span></button>
-      <button data-example="coupon_used"><b>每月核销人数</b><span>8—9 月 · 按月统计券核销人数 ↗</span></button>
+      <button data-example="gmv"><b>每日成交额</b><span>8 月 · 按天查看成交订单金额 ↗</span></button>
+      <button data-example="refund_rate"><b>城市退款率</b><span>8 月 · 按城市对比退款占比 ↗</span></button>
+      <button data-example="after_sale_orders"><b>每月售后单量</b><span>8—9 月 · 按月统计售后申请单量 ↗</span></button>
     </div>
   </section>
 
@@ -62,11 +62,12 @@
                 <option value="gmv">成交额</option>
                 <option value="order_count">订单量</option>
                 <option value="avg_order_amount">客单价</option>
-                <option value="cancel_rate">取消率</option>
-                <option value="active_drivers">购卡司机数</option>
-                <option value="coupon_issued">购卡人数</option>
-                <option value="coupon_used">核销人数</option>
-                <option value="redemption_rate">核销率</option>
+                <option value="refund_rate">退款率</option>
+                <option value="refund_orders">退款单量</option>
+                <option value="after_sale_orders">售后单量</option>
+                <option value="refund_amount">退款金额</option>
+                <option value="refund_completion_rate">退款完成率</option>
+                <option value="active_buyers">下单买家数</option>
               </select>
             </label>
             <label>分组方式（可多选，最多 2 个）
@@ -137,7 +138,7 @@
     <div id="results" class="table-wrap"></div>
   </section>
 
-  <footer class="main-footer">真实数据 2026 年 8—10 月 · 取消率 = 应答后取消 /（完单 + 应答后取消）· 核销率 = 核销人数 / 购卡人数</footer>
+  <footer class="main-footer">真实数据 2026 年 8—10 月 · 退款率 = 退款单量 / 订单量 · 退款完成率 = 审批通过量 / 售后单量</footer>
 </main>
 </body>
 </html>

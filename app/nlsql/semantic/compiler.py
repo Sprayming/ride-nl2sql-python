@@ -1,6 +1,6 @@
 """语义编译器：计划 → 参数化 SQL。
 
-对照 ride-nl2sql-java 的 SemanticSqlCompiler.java。三条铁律：
+对照 ecom-nl2sql-java 的 SemanticSqlCompiler.java。三条铁律：
 1. 指标表达式只来自目录，模型永远碰不到 SQL 文本；
 2. 所有用户值（日期、城市）都走 `?` 绑定，不存在拼接；
 3. 只产出 SELECT，且强制 LIMIT 1001，超量由执行器报错。
@@ -92,6 +92,18 @@ def compile_plan(
         placeholders = ",".join("?" for _ in plan.cities)
         where += f" AND {city_column} IN ({placeholders})"
         params.extend(plan.cities)
+
+    # 品类 / 运费区筛选：列名同样只来自目录（filterColumns），值全部走占位符
+    filter_columns = metric.get("filterColumns") or {}
+    for field in ("category", "freight_zone"):
+        filter_value = getattr(plan, field)
+        if not filter_value:
+            continue
+        column = filter_columns.get(field)
+        if not column:
+            raise ValueError(f"不支持该筛选：{field}")
+        where += f" AND {column} = ?"
+        params.append(filter_value)
 
     select = ", ".join(selects) + ", " if selects else ""
     grouping = (

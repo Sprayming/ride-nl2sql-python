@@ -10,13 +10,14 @@ from loguru import logger
 
 from app.config import settings
 
-LOCAL_DB_PATH = Path(__file__).resolve().parent.parent.parent / "data" / "ride_hailing.db"
-PLATFORM_DB_PATH = LOCAL_DB_PATH.parent.parent.parent / "ride-data-platform" / "data" / "ride_platform.db"
-# 优先连数据中台的真实库（只读）；没有时回退到本地示例库；两者都可用 NL2SQL_DB_PATH 覆盖
-DB_PATH = Path(os.getenv("NL2SQL_DB_PATH") or (PLATFORM_DB_PATH if PLATFORM_DB_PATH.exists() else LOCAL_DB_PATH))
-# 容器/异地部署时快照可能挂在别的路径（如 compose 里的 /ride-data-platform/data），
-# 按文件名兜底识别，避免把只读数仓快照当成可写演示库去做 schema 初始化。
-IS_PLATFORM_DB = DB_PATH.resolve() == PLATFORM_DB_PATH.resolve() or DB_PATH.name == PLATFORM_DB_PATH.name
+LOCAL_DB_PATH = Path(__file__).resolve().parent.parent.parent / "data" / "ecommerce_ops.db"
+_READONLY_SNAPSHOT_NAMES = {"ecommerce_ops_snapshot.db"}
+# 线上真实数仓（只读快照）由 NL2SQL_DB_PATH 指过去；默认永远用本地电商演示库，
+# 避免误把别的业务域数仓快照当成电商口径的数据源。
+DB_PATH = Path(os.getenv("NL2SQL_DB_PATH") or LOCAL_DB_PATH)
+# 容器/异地部署时快照可能挂在别的路径，按文件名兜底识别只读快照，
+# 避免把只读数仓快照当成可写演示库去做 schema 初始化。
+IS_PLATFORM_DB = DB_PATH.name in _READONLY_SNAPSHOT_NAMES
 SQL_PATH = Path(__file__).resolve().parent.parent.parent / "data" / "schema_sqlite.sql"
 
 # 查询硬上限：超过这个时间无论 SQL 写成什么样都中断

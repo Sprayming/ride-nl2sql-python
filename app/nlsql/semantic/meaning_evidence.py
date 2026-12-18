@@ -1,6 +1,6 @@
 """口径与日期证据判定：模型说什么不算数，原文能对上才算。
 
-对照 ride-nl2sql-java 的 MeaningEvidence.java：
+对照 ecom-nl2sql-java 的 MeaningEvidence.java：
 - 歧义词（销售/GMV/单量等）不能被默认口径替代，必须追问或用户点选；
 - 否定/互斥表达（“不是 GMV”“不要按销售额”）不构成口径依据；
 - 最近一次明确谈到的指标覆盖更早的消息；
@@ -19,14 +19,28 @@ from app.nlsql.semantic.types import Session
 _NEGATION = re.compile(r"不是|并非|不要按|不按|而非|或者")
 
 # 明确口径的关键词：出现这些词才允许跳过追问。
+# 品类 / 实物 / 运费 / 权益卡这几组更具体的说法必须排在全站退款率、退款金额、成交额前面，
+# 否则「实物退款率」会被「退款率」先命中、「品类成交额占比」会被「成交额」先命中。
 _EXPLICIT_RULES = (
-    ("redemption_rate", re.compile(r"核销率")),
-    ("cancel_rate", re.compile(r"取消率|取消订单占比|订单取消率")),
-    ("avg_order_amount", re.compile(r"客单价|平均订单金额|单均价|每单收入")),
-    ("active_drivers", re.compile(r"活跃司机|出车司机|接单司机|购卡司机|买卡司机")),
-    ("coupon_issued", re.compile(r"发券量|发券数|发放量|券发放数|发放数量|购卡人数|购卡量|买卡人数")),
-    ("coupon_used", re.compile(r"核销数|已核销张数|核销量|用券数|使用张数|核销人数|用券人数")),
-    ("order_count", re.compile(r"已完成订单数|完成订单数|已完成订单量|完成订单量|完成单量")),
+    ("category_gmv_share", re.compile(r"品类GMV占比|品类成交额占比|品类占比|品类结构占比")),
+    ("category_gmv", re.compile(r"品类成交额|品类GMV|品类销售额")),
+    ("physical_refund_rate", re.compile(r"实物退款率|实物退货率|实物退款单占比")),
+    ("physical_order_count", re.compile(r"实物订单量|实物单量|实物订单数|实物商品订单量")),
+    ("avg_freight_per_order", re.compile(r"单均运费|平均运费|每单运费|单笔运费")),
+    ("freight_income", re.compile(r"运费收入|运费金额|运费合计|运费总额")),
+    ("card_refund_apply_cnt", re.compile(r"权益卡退款申请量|权益卡退款申请数|卡片退款申请量")),
+    ("card_refund_approved_cnt", re.compile(r"权益卡退款通过量|权益卡退款通过数")),
+    ("card_refund_amount", re.compile(r"权益卡退款金额|权益卡退款额")),
+    ("card_refund_approve_rate", re.compile(r"权益卡退款通过率|权益卡退款成功率|卡片退款通过率")),
+    ("card_redeemed_reject_cnt", re.compile(r"核销后拒退量|核销后拒退|已核销拒退量")),
+    ("refund_completion_rate", re.compile(r"退款完成率|售后通过率|审批通过率")),
+    ("refund_rate", re.compile(r"退款率|退款单占比|退款订单占比")),
+    ("avg_order_amount", re.compile(r"客单价|平均订单金额|单均价|每单金额")),
+    ("active_buyers", re.compile(r"下单买家|活跃买家|买家数|成交买家")),
+    ("refund_amount", re.compile(r"退款金额|退款额|退款总额|退了多少钱")),
+    ("after_sale_orders", re.compile(r"售后单量|售后单数|售后笔数")),
+    ("refund_orders", re.compile(r"退款单量|退款单数|退款笔数|退款订单数")),
+    ("order_count", re.compile(r"成交订单数|成交订单量|成交单量|订单笔数")),
     ("gmv", re.compile(r"成交额|成交金额|交易额|流水|营收")),
 )
 

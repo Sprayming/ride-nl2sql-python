@@ -7,11 +7,12 @@ ENV_FILE = Path(__file__).resolve().parent.parent / ".env"
 
 
 class Settings(BaseSettings):
-    # 数仓连接：默认直连数据中台 MySQL（只读账号）；db_driver=sqlite 时回退本地示例库
-    db_driver: str = "mysql"
+    # 数仓连接：默认读本地电商演示库 data/ecommerce_ops.db（sqlite）；
+    # 需要连线上数仓时把 db_driver 改成 mysql 并配好账号
+    db_driver: str = "sqlite"
     db_host: str = "127.0.0.1"
     db_port: int = 3306
-    db_name: str = "ride_platform"
+    db_name: str = "ecommerce_ops"
     db_user: str = "nl2sql_ro"
     db_password: str = "nl2sql_ro123"
     # 写入账号：仅授予 INSERT / UPDATE / DELETE，DDL 在数据库层也没有权限

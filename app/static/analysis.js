@@ -3,15 +3,15 @@
 const $ = id => document.getElementById(id);
 const examples = {
   trend: '2026年8月1日至8月31日，按天统计成交额，分析变化趋势并给出运营建议。',
-  cancel: '2026年8月各城市应答后取消率是多少？请分析城市差异并给出改进建议。',
-  coupon: '2026年8月至9月各卡券类型的核销人数是多少？请分析核销表现并给出运营建议。',
+  refund: '2026年8月各城市退款率是多少？请分析城市差异并给出改进建议。',
+  after_sale: '2026年8月至9月各售后原因的售后单量是多少？请分析退款结构并给出运营建议。',
 };
 const methodLabels = {
   trend_analysis: '趋势分析', distribution_analysis: '分布分析', anomaly_detection: '异常诊断',
   ranking_analysis: '排名分析', summary_analysis: '汇总分析', empty: '空数据分析',
 };
 const focusLabels = {
-  coupon_performance: '卡券表现', driver_analysis: '司机与运力', order_analysis: '订单与收入',
+  after_sale_performance: '售后与退款', buyer_analysis: '买家与分层', order_analysis: '订单与成交',
   key_insight: '关键洞察', general_overview: '综合经营',
 };
 const typeLabels = {
@@ -19,7 +19,7 @@ const typeLabels = {
   distribution: '分布发现', anomaly: '异常发现',
 };
 const categoryLabels = {
-  data_driven: '数据驱动', coupon: '卡券运营', driver: '司机运营', general: '经营建议', llm: '智能建议',
+  data_driven: '数据驱动', after_sale: '售后运营', buyer: '买家运营', general: '经营建议', llm: '智能建议',
 };
 const priorityLabels = {high: '高优先级', medium: '中优先级', low: '低优先级'};
 const importanceLabels = {high: '重点洞察', medium: '值得关注', low: '补充发现'};
@@ -35,7 +35,7 @@ const approvalReasonLabels = {
 };
 const dimensionLabels = {
   none: '合计', day: '按天', month: '按月', city: '按城市',
-  driver_level: '按司机分层', coupon_type: '按券类型',
+  after_sale_reason: '按售后原因', buyer_level: '按买家分层',
 };
 const sourceLabels = {fast: '语义模型直出', semantic: '受控计划', llm: '模型生成 SQL'};
 
@@ -478,7 +478,7 @@ function reportMarkdown() {
     '## 业务洞察', ...(analysis.insights || []).map(item => `- ${item.content || ''}`),
     '## 运营建议', ...(report.recommendations || []).map((item, index) => `${index + 1}. ${item.action || ''}`),
   ].join('\n\n');
-  return `# 网约车分析与报告\n\n**分析问法：** ${currentResult.question || ''}\n\n${body}\n`;
+  return `# 电商售后分析与报告\n\n**分析问法：** ${currentResult.question || ''}\n\n${body}\n`;
 }
 
 async function runAnalysis(question) {
@@ -760,7 +760,7 @@ $('download-report').addEventListener('click', () => {
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
-  link.download = `网约车分析报告-${new Date().toISOString().slice(0, 10)}.md`;
+  link.download = `电商售后分析报告-${new Date().toISOString().slice(0, 10)}.md`;
   link.click();
   URL.revokeObjectURL(url);
 });

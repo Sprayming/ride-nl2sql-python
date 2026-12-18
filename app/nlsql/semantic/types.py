@@ -14,7 +14,7 @@ from pydantic import BaseModel, Field
 
 
 class Plan(BaseModel):
-    """受控计划：模型只能决定「查什么指标、按哪些维度分组、哪段时间、哪些城市」。"""
+    """受控计划：模型只能决定「查什么指标、按哪些维度分组、哪段时间、哪些城市/品类/运费区」。"""
 
     metric: Optional[str] = None
     start: Optional[str] = None
@@ -22,6 +22,10 @@ class Plan(BaseModel):
     dimensions: List[str] = Field(default_factory=list)
     city: Optional[str] = None
     cities: Optional[List[str]] = None
+    # 品类筛选（virtual / physical）与运费区筛选（free / normal / remote），
+    # 只对目录里声明了 filterColumns 的指标生效。
+    category: Optional[str] = None
+    freight_zone: Optional[str] = None
     end_inclusive: Optional[bool] = None
 
 

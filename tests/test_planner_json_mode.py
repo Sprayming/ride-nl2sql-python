@@ -22,7 +22,7 @@ _DECISION = {
         "cities": None,
         "end_inclusive": True,
     },
-    "tables": ["ads_city_day_metric"],
+    "tables": ["ads_order_day_metric"],
     "evidence": {
         "metric": [{"message": 0, "quote": "成交额"}],
         "date": [{"message": 0, "quote": "9月"}],

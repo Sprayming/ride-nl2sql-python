@@ -17,23 +17,25 @@
           "properties": {
             "metric": {
               "type": ["string", "null"],
-              "enum": ["gmv", "order_count", "avg_order_amount", "cancel_rate", "coupon_issued", "coupon_used", "redemption_rate", "active_drivers", null]
+              "enum": ["gmv", "order_count", "avg_order_amount", "refund_rate", "refund_orders", "after_sale_orders", "refund_amount", "refund_completion_rate", "active_buyers", "category_gmv", "category_gmv_share", "physical_order_count", "freight_income", "avg_freight_per_order", "physical_refund_rate", "card_refund_apply_cnt", "card_refund_approved_cnt", "card_refund_amount", "card_refund_approve_rate", "card_redeemed_reject_cnt", null]
             },
             "start": { "type": ["string", "null"] },
             "end": { "type": ["string", "null"] },
             "dimensions": {
               "type": "array",
               "maxItems": 2,
-              "items": { "type": "string", "enum": ["none", "day", "month", "city", "coupon_type", "driver_level"] }
+              "items": { "type": "string", "enum": ["none", "day", "month", "city", "after_sale_reason", "buyer_level", "category", "freight_zone"] }
             },
             "city": { "type": ["string", "null"] },
             "cities": {
               "type": ["array", "null"],
               "items": { "type": "string" }
             },
+            "category": { "type": ["string", "null"], "enum": ["virtual", "physical", null] },
+            "freight_zone": { "type": ["string", "null"], "enum": ["free", "normal", "remote", null] },
             "end_inclusive": { "type": "boolean" }
           },
-          "required": ["metric", "start", "end", "dimensions", "city", "cities", "end_inclusive"],
+          "required": ["metric", "start", "end", "dimensions", "city", "cities", "category", "freight_zone", "end_inclusive"],
           "additionalProperties": false
         },
         { "type": "null" }

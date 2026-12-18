@@ -45,7 +45,7 @@ def describe_tables() -> str:
 
 def get_table_info() -> str:
     try:
-        tables = ["drivers", "coupon_types", "coupons", "orders", "redemptions"]
+        tables = ["orders", "after_sales", "buyers", "products", "refunds"]
         info_parts = []
         for table in tables:
             rows, cols = execute_sql(f"DESCRIBE {table}")

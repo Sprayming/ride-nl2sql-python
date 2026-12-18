@@ -19,13 +19,13 @@ def db(tmp_path):
     conn = sqlite3.connect(path)
     conn.executescript(
         """
-        CREATE TABLE ads_city_day_metric (
-            dt TEXT, brand TEXT, city_name TEXT,
-            gmv REAL, order_count REAL, cancelled_orders REAL
+        CREATE TABLE ads_order_day_metric (
+            dt TEXT, channel TEXT, city_name TEXT,
+            gmv REAL, order_count REAL, refund_orders REAL
         );
-        INSERT INTO ads_city_day_metric VALUES
-            ('2026-09-05', 'b1', '上海', 100.0, 4, 0),
-            ('2026-09-06', 'b1', '上海', 200.0, 6, 0);
+        INSERT INTO ads_order_day_metric VALUES
+            ('2026-09-05', 'APP', '上海市', 100.0, 4, 0),
+            ('2026-09-06', 'APP', '上海市', 200.0, 6, 0);
         """
     )
     conn.commit()
@@ -51,7 +51,7 @@ def _query_decision(message_index=0, date_quote="9月"):
         status="query",
         reason="按 9 月统计 GMV",
         plan=Plan(metric="gmv", start="2026-09-01", end="2026-09-30", end_inclusive=True),
-        tables=["ads_city_day_metric"],
+        tables=["ads_order_day_metric"],
         evidence={
             "metric": [Evidence(message=0, quote="成交额")],
             "date": [Evidence(message=message_index, quote=date_quote)],
@@ -105,7 +105,7 @@ def test_clarify_choice_then_confirm(monkeypatch, db):
         reason="缺日期",
         missing_fields=["date"],
         plan=Plan(metric="gmv", start=None, end=None, end_inclusive=None),
-        tables=["ads_city_day_metric"],
+        tables=["ads_order_day_metric"],
         evidence={"metric": [Evidence(message=0, quote="成交额")]},
     )
     _patch_planner(monkeypatch, [clarify])
@@ -133,7 +133,7 @@ def test_regenerate_calls_planner_again(monkeypatch, db):
         reason="缺日期",
         missing_fields=["date"],
         plan=Plan(metric="gmv", start=None, end=None, end_inclusive=None),
-        tables=["ads_city_day_metric"],
+        tables=["ads_order_day_metric"],
         evidence={"metric": [Evidence(message=0, quote="成交额")]},
     )
     _patch_planner(monkeypatch, [first, _query_decision(message_index=1)])

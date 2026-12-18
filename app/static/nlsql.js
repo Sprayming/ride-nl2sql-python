@@ -1,8 +1,10 @@
 'use strict';
 const $ = id => document.getElementById(id);
-const labels = {gmv:'成交额',order_count:'订单量',avg_order_amount:'客单价',cancel_rate:'取消率',active_drivers:'购卡司机数',coupon_issued:'购卡人数',coupon_used:'核销人数',redemption_rate:'核销率'};
-const dimensions = {none:'合计（不分组）',day:'按天',month:'按月',city:'按城市',driver_level:'按司机分层（tsh）',coupon_type:'按券类型'};
-const allowed = {gmv:['none','day','month','city'],order_count:['none','day','month','city'],avg_order_amount:['none','day','month','city'],cancel_rate:['none','day','month','city'],active_drivers:['none','day','month','city','driver_level'],coupon_issued:['none','day','month','city','coupon_type'],coupon_used:['none','day','month','city','coupon_type'],redemption_rate:['none','day','month','city','coupon_type']};
+const labels = {gmv:'成交额',order_count:'订单量',avg_order_amount:'客单价',refund_rate:'退款率',refund_orders:'退款单量',after_sale_orders:'售后单量',refund_amount:'退款金额',refund_completion_rate:'退款完成率',active_buyers:'下单买家数',category_gmv:'品类GMV',category_gmv_share:'品类GMV占比',physical_order_count:'实物订单量',freight_income:'运费收入',avg_freight_per_order:'单均运费',physical_refund_rate:'实物退款率',card_refund_apply_cnt:'权益卡退款申请量',card_refund_approved_cnt:'权益卡退款通过量',card_refund_amount:'权益卡退款金额',card_refund_approve_rate:'权益卡退款通过率',card_redeemed_reject_cnt:'权益卡核销后拒退量'};
+const dimensions = {none:'合计（不分组）',day:'按天',month:'按月',city:'按城市',after_sale_reason:'按售后原因',buyer_level:'按买家分层',category:'按品类',freight_zone:'按运费区'};
+const categories = {virtual:'权益卡',physical:'实物'};
+const freightZones = {free:'江浙沪包邮',normal:'其余地区',remote:'偏远地区'};
+const allowed = {gmv:['none','day','month','city'],order_count:['none','day','month','city'],avg_order_amount:['none','day','month','city'],refund_rate:['none','day','month','city'],refund_orders:['none','day','month','city'],after_sale_orders:['none','day','month','city','after_sale_reason'],refund_amount:['none','day','month','city','after_sale_reason'],refund_completion_rate:['none','day','month','city','after_sale_reason'],active_buyers:['none','day','month','city','buyer_level']};
 let session = null, busy = false;
 
 function dayOffset(value, days) {
@@ -84,22 +86,34 @@ function buildQuestion() {
   if (start > end) throw new Error('结束日期不能早于开始日期。');
   const period = start === end ? cnDate(start) : `${cnDate(start)}至${cnDate(end)}`;
   const phrasing = {
-    gmv: '成交额，已完成订单金额',
-    order_count: '订单量，已完成订单去重笔数',
-    avg_order_amount: '客单价，已完成订单平均金额',
-    cancel_rate: '取消率，应答后司机与乘客取消量除以完单量与取消量之和',
-    active_drivers: '购卡司机数，区间内购买过卡券的去重司机',
-    coupon_issued: '购卡人数',
-    coupon_used: '核销人数',
-    redemption_rate: '核销率，核销人数除以购卡人数',
+    gmv: '成交额，成交订单实付金额之和',
+    order_count: '订单量，成交订单笔数',
+    avg_order_amount: '客单价，成交额除以成交单量',
+    refund_rate: '退款率，退款单量除以订单量',
+    refund_orders: '退款单量，当日发起退款的订单笔数',
+    after_sale_orders: '售后单量，售后申请单数',
+    refund_amount: '退款金额，售后单申请退款金额',
+    refund_completion_rate: '退款完成率，审批通过量除以售后单量',
+    active_buyers: '下单买家数，区间内下过单的去重买家',
+    category_gmv: '品类GMV，该品类成交额',
+    category_gmv_share: '品类GMV占比，品类成交额除以商城成交额',
+    physical_order_count: '实物订单量，实物商品成交单数',
+    freight_income: '运费收入，江浙沪包邮为 0',
+    avg_freight_per_order: '单均运费，运费收入除以实物单数',
+    physical_refund_rate: '实物退款率，实物退款单量除以实物成交单量',
+    card_refund_apply_cnt: '权益卡退款申请量',
+    card_refund_approved_cnt: '权益卡退款通过量，核销后不可退款',
+    card_refund_amount: '权益卡退款金额，仅未核销申请',
+    card_refund_approve_rate: '权益卡退款通过率，通过量除以申请量',
+    card_redeemed_reject_cnt: '权益卡核销后拒退量',
   };
   const label = groups.length ? `${groups.map(key => dimensions[key]).join('、')}统计` : '汇总';
   $('question').value = `${period}，${label}${phrasing[metric]}。`;
 }
 function unit(metric) {
-  if (['gmv','avg_order_amount'].includes(metric)) return '金额单位：元';
-  if (['cancel_rate','redemption_rate'].includes(metric)) return '比例（0—1）';
-  if (['coupon_issued','coupon_used','active_drivers'].includes(metric)) return '数量单位：人';
+  if (['gmv','avg_order_amount','refund_amount','category_gmv','freight_income','avg_freight_per_order','card_refund_amount'].includes(metric)) return '金额单位：元';
+  if (['refund_rate','refund_completion_rate','category_gmv_share','physical_refund_rate','card_refund_approve_rate'].includes(metric)) return '比例（0—1）';
+  if (['active_buyers'].includes(metric)) return '数量单位：人';
   return '数量单位：单';
 }
 function entry(key, value) {
@@ -112,7 +126,7 @@ function render() {
   $('result-panel').hidden = true;
   if (!session) { $('stage-badge').textContent = '等待提问'; return; }
 
-  localStorage.setItem('ride.session', session.id);
+  localStorage.setItem('ecommerce.session', session.id);
   const stages = {pending:'解析中',checking:'解析中',confirm:'待确认',clarify:'待补充',approved:'执行中',executing:'执行中',chosen:'待确认',done:'已完成',cancelled:'已取消',reject:'不支持',error:'处理失败'};
   $('stage-badge').textContent = stages[session.stage] || '处理中';
   $('reason').textContent = session.reason || '';
@@ -133,6 +147,8 @@ function render() {
     );
     if (plan.city) card.append(entry('城市', plan.city));
     if (plan.cities && plan.cities.length) card.append(entry('多城市', plan.cities.join('、')));
+    if (plan.category) card.append(entry('品类', categories[plan.category] || plan.category));
+    if (plan.freight_zone) card.append(entry('运费区', freightZones[plan.freight_zone] || plan.freight_zone));
   }
   $('warnings').replaceChildren(...(session.warnings || []).map(text => {
     const li = document.createElement('li'); li.textContent = text; return li;
@@ -252,8 +268,8 @@ document.querySelectorAll('nav a[href^="#"]').forEach(link => link.addEventListe
 
 const examples = {
   gmv: ['gmv','day','2026-08-01','2026-08-31'],
-  cancel_rate: ['cancel_rate','city','2026-08-01','2026-08-31'],
-  coupon_used: ['coupon_used','month','2026-08-01','2026-09-30'],
+  refund_rate: ['refund_rate','city','2026-08-01','2026-08-31'],
+  after_sale_orders: ['after_sale_orders','month','2026-08-01','2026-09-30'],
 };
 document.querySelectorAll('[data-example]').forEach(button => button.addEventListener('click', () => {
   const [metric, dimension, start, end] = examples[button.dataset.example];
@@ -277,7 +293,7 @@ $('download').addEventListener('click', () => {
   const csv = '\ufeff' + [headings, ...session.rows].map(row => row.map(escape).join(',')).join('\r\n');
   const url = URL.createObjectURL(new Blob([csv], {type:'text/csv;charset=utf-8'}));
   const link = document.createElement('a');
-  link.href = url; link.download = '网约车问数结果.csv'; link.click();
+  link.href = url; link.download = '电商售后问数结果.csv'; link.click();
   URL.revokeObjectURL(url);
 });
 
@@ -296,7 +312,7 @@ $('download').addEventListener('click', () => {
     $('question-form').requestSubmit();
     return;
   }
-  const id = localStorage.getItem('ride.session');
+  const id = localStorage.getItem('ecommerce.session');
   if (id) {
     try { session = await request('/api/nlsql/session/' + encodeURIComponent(id)); render(); }
     catch { localStorage.removeItem('ride.session'); }

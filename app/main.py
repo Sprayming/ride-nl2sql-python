@@ -37,9 +37,9 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(
-    title="Ride-Hailing Analytics System",
+    title="E-commerce After-sales Analytics System",
     version="0.5.0",
-    description="基于多Agent协作的网约车智能数据分析系统",
+    description="基于多Agent协作的电商订单售后（退款）智能数据分析系统",
     lifespan=lifespan,
     docs_url="/docs",
     redoc_url="/redoc",
@@ -149,7 +149,7 @@ async def root():
         )
 
     return {
-        "message": "Ride-Hailing Analytics System API",
+        "message": "E-commerce After-sales Analytics System API",
         "version": "0.1.0",
         "docs": "/docs",
     }

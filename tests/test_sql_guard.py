@@ -34,18 +34,18 @@ class TestGuardRejects:
         assert guard_sql("   \n\t ").ok is False
 
     def test_multiple_statements(self):
-        result = guard_sql("SELECT * FROM drivers; DROP TABLE drivers;")
+        result = guard_sql("SELECT * FROM ads_buyer_day_metric; DROP TABLE ads_buyer_day_metric;")
         assert result.ok is False
         assert result.reason == "multiple_statements"
 
     def test_non_select(self):
         for sql in (
-            "INSERT INTO drivers (name) VALUES ('x')",
-            "UPDATE drivers SET name = 'x'",
-            "DELETE FROM drivers",
-            "DROP TABLE drivers",
+            "INSERT INTO ads_buyer_day_metric (buyer_level) VALUES ('x')",
+            "UPDATE ads_buyer_day_metric SET buyer_level = 'x'",
+            "DELETE FROM ads_buyer_day_metric",
+            "DROP TABLE ads_buyer_day_metric",
             "CREATE TABLE t (id INT)",
-            "ALTER TABLE drivers ADD COLUMN x INT",
+            "ALTER TABLE ads_buyer_day_metric ADD COLUMN x INT",
         ):
             result = guard_sql(sql)
             assert result.ok is False, sql
@@ -57,7 +57,7 @@ class TestGuardRejects:
     def test_attach_and_pragma(self):
         for sql in (
             "ATTACH DATABASE '/tmp/evil.db' AS evil",
-            "PRAGMA table_info(drivers)",
+            "PRAGMA table_info(ads_buyer_day_metric)",
             "VACUUM",
         ):
             assert guard_sql(sql).ok is False, sql
@@ -72,12 +72,12 @@ class TestGuardRejects:
         assert result.reason == "table_not_allowed"
 
     def test_union_to_other_table_blocked(self):
-        result = guard_sql("SELECT id FROM drivers UNION SELECT password FROM users")
+        result = guard_sql("SELECT buyer_id FROM ads_buyer_day_metric UNION SELECT password FROM users")
         assert result.ok is False
         assert result.reason == "table_not_allowed"
 
     def test_cross_database_blocked(self):
-        result = guard_sql("SELECT * FROM other.drivers")
+        result = guard_sql("SELECT * FROM other.ads_buyer_day_metric")
         assert result.ok is False
         assert result.reason == "cross_database"
 
@@ -86,31 +86,31 @@ class TestGuardAllows:
     """必须放行的正常查询"""
 
     def test_simple_select_gets_limit(self):
-        result = guard_sql("SELECT * FROM drivers", max_rows=50)
+        result = guard_sql("SELECT * FROM ads_buyer_day_metric", max_rows=50)
         assert result.ok is True
         assert "LIMIT 50" in result.sql.upper()
 
     def test_existing_limit_is_capped(self):
-        result = guard_sql("SELECT * FROM drivers LIMIT 5000", max_rows=50)
+        result = guard_sql("SELECT * FROM ads_buyer_day_metric LIMIT 5000", max_rows=50)
         assert result.ok is True
         assert "LIMIT 50" in result.sql.upper()
 
     def test_join_and_group_by(self):
         sql = (
-            "SELECT d.city, COUNT(o.id) AS cnt FROM drivers d "
-            "JOIN orders o ON o.driver_id = d.id GROUP BY d.city"
+            "SELECT d.city_name, COUNT(o.dt) AS cnt FROM ads_buyer_day_metric d "
+            "JOIN ads_order_day_metric o ON o.city_name = d.city_name GROUP BY d.city_name"
         )
         assert guard_sql(sql).ok is True
 
     def test_cte_alias_not_treated_as_table(self):
-        sql = "WITH recent AS (SELECT * FROM orders) SELECT COUNT(*) FROM recent"
+        sql = "WITH recent AS (SELECT * FROM ads_order_day_metric) SELECT COUNT(*) FROM recent"
         assert guard_sql(sql).ok is True
 
     def test_unicode_literal(self):
-        assert guard_sql("SELECT * FROM drivers WHERE name = '张三'").ok is True
+        assert guard_sql("SELECT * FROM ads_buyer_day_metric WHERE buyer_level = '张三'").ok is True
 
     def test_validate_sql_matches_guard(self):
-        assert validate_sql("SELECT * FROM orders") is True
+        assert validate_sql("SELECT * FROM ads_order_day_metric") is True
         assert validate_sql("SELECT * FROM not_a_table") is False
 
 
@@ -121,9 +121,9 @@ class TestReadonlyExecution:
     def temp_db(self, tmp_path, monkeypatch):
         db = tmp_path / "guard_test.db"
         conn = sqlite3.connect(db)
-        conn.executescript("CREATE TABLE drivers (id INTEGER PRIMARY KEY, name TEXT);")
+        conn.executescript("CREATE TABLE ads_buyer_day_metric (buyer_id INTEGER PRIMARY KEY, buyer_level TEXT);")
         conn.executemany(
-            "INSERT INTO drivers (id, name) VALUES (?, ?)",
+            "INSERT INTO ads_buyer_day_metric (buyer_id, buyer_level) VALUES (?, ?)",
             [(i, f"d{i}") for i in range(1, 301)],
         )
         conn.commit()
@@ -133,28 +133,28 @@ class TestReadonlyExecution:
         return db
 
     def test_select_works(self, temp_db):
-        rows, columns = conn_mod.execute_readonly_sql("SELECT id FROM drivers LIMIT 3")
-        assert columns == ["id"]
+        rows, columns = conn_mod.execute_readonly_sql("SELECT buyer_id FROM ads_buyer_day_metric LIMIT 3")
+        assert columns == ["buyer_id"]
         assert len(rows) == 3
 
     def test_write_is_rejected_at_connection_level(self, temp_db):
         with pytest.raises(sqlite3.OperationalError):
-            conn_mod.execute_readonly_sql("INSERT INTO drivers (id, name) VALUES (999, 'x')")
+            conn_mod.execute_readonly_sql("INSERT INTO ads_buyer_day_metric (buyer_id, buyer_level) VALUES (999, 'x')")
 
     def test_row_limit(self, temp_db):
         rows, _ = conn_mod.execute_readonly_sql(
-            "SELECT id FROM drivers", max_rows=10
+            "SELECT buyer_id FROM ads_buyer_day_metric", max_rows=10
         )
         assert len(rows) == 10
 
     def test_timeout_interrupts_query(self, temp_db):
         with pytest.raises(sqlite3.OperationalError):
             conn_mod.execute_readonly_sql(
-                "SELECT COUNT(*) FROM drivers a, drivers b, drivers c, drivers d",
+                "SELECT COUNT(*) FROM ads_buyer_day_metric a, ads_buyer_day_metric b, ads_buyer_day_metric c, ads_buyer_day_metric d",
                 timeout_seconds=0.01,
             )
 
     def test_run_sql_rejects_dangerous_statement(self):
-        assert run_sql("DROP TABLE drivers") == ([], [])
+        assert run_sql("DROP TABLE ads_buyer_day_metric") == ([], [])
         with pytest.raises(SQLExecutionError):
-            run_sql("DROP TABLE drivers", strict=True)
+            run_sql("DROP TABLE ads_buyer_day_metric", strict=True)

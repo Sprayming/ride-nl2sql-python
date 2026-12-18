@@ -1,8 +1,8 @@
-# Ride-Hailing Analytics System
-网约车平台的数据分析运营系统
+# E-commerce After-sales Analytics System
+电商订单售后（退款）运营的数据分析系统
 
-基于自然语言查询的数据分析系统，面向网约车运营场景。
-用户可以用日常语言问"哪个价位的卡券核销率最高？"，系统自动生成 SQL、查询数据库、分析数据并给出运营建议。
+基于自然语言查询的数据分析系统，面向电商订单售后（退款）运营场景。
+用户可以用日常语言问"2026 年 9 月各售后原因的退款完成率是多少？"，系统自动生成 SQL、查询数据库、分析数据并给出运营建议。
 
 **项目类型**：NL2SQL + 数据分析 Agent（基于 LLM 的智能数据分析平台）
 
@@ -141,9 +141,9 @@
 3. **每个结论都要有原话依据**：模型给出 `evidence.quote`，程序校验它真的出现在对应消息里，对不上就澄清；
 4. **执行节点只接受 approved**，确认卡没点之前不会碰数据库。
 
-当前目录包含 7 个指标：成交额、订单量、客单价、发券量、核销数、核销率、活跃司机数；粒度支持 none / day / month，订单类额外支持 city / driver_level，卡券类额外支持 city / coupon_type。
+当前目录包含 20 个指标：成交额、订单量、客单价、退款率、退款单量、售后单量、退款金额、退款完成率、下单买家数，以及商城域的品类GMV、品类GMV占比、实物订单量、运费收入、单均运费、实物退款率、权益卡退款申请量/通过量/退款金额/通过率、权益卡核销后拒退量；粒度支持 none / day / month / city，售后类额外支持 after_sale_reason，下单买家数额外支持 buyer_level，品类类支持 category，实物与运费类支持 category / freight_zone。plan 里可以用 `category`（virtual/physical）和 `freight_zone`（free/normal/remote）做筛选，取值只来自目录声明。
 
-能力边界同样显式：多指标、比率（除已定义口径）、排序、金额门槛一律 reject；"核销率"未说明口径时澄清，不替用户选。
+能力边界同样显式：多指标、比率（除已定义口径）、排序、金额门槛一律 reject；"退款率 / 售后率"未说明口径时澄清，不替用户选。
 
 > 与 `/api/query` 并存：探索性问句走自由 SQL 链路，对口径有要求的问句走语义链路。
 
@@ -156,9 +156,9 @@
 - **可视化仪表盘**：直观的数据展示和图表（作为次级页 /dashboard）
 
 ### 业务功能
-- **真实数据模拟**：模拟网约车运营数据（司机/订单/卡券/核销）
+- **真实数据模拟**：模拟电商订单售后运营数据（订单/售后/买家）
 - **运营报告生成**：自动生成周报/月报（核心指标+趋势分析+运营建议）
-- **异常检测告警**：自动识别订单/金额/核销率异常并告警
+- **异常检测告警**：自动识别订单量/成交额/退款率/退款完成率异常并告警
 
 ### 生产级特性
 - **监控告警**：Prometheus指标采集 + Grafana仪表盘 + 慢请求日志
@@ -173,11 +173,19 @@
 
 ## 数据模型
 
-- **drivers** — 司机信息（ID、姓名、手机号、注册时间等）
-- **coupon_types** — 卡券类型（面值、有效期、使用条件等）
-- **coupons** — 卡券发放记录（用户、面值、状态、发放时间等）
-- **orders** — 订单记录（司机、乘客、金额、时间等）
-- **redemptions** — 核销记录（卡券、订单、核销时间等）
+演示数仓为本地 SQLite 文件 `data/ecommerce_ops.db`（由 `scripts/seed_ecommerce_db.py` 生成，覆盖 2026-08-01 ~ 2026-10-08）：
+
+- **ads_order_day_metric** — 城市 × 渠道 × 日订单宽表（成交单量、成交额、客单价、退款单量、退款金额、下单买家数）
+- **ads_after_sale_day_metric** — 售后原因 × 城市 × 日售后宽表（售后单量、审批通过量、退款金额）
+- **ads_buyer_day_metric** — 买家 × 日消费宽表（下单笔数、支付金额、退款金额、售后单量、买家分层）
+- **ads_goods_day_metric** — 城市 × 品类 × 运费区 × 日商城宽表（实物/权益卡单量、商品金额、运费收入、GMV、退款）
+- **ads_mall_category_day** — 城市 × 品类 × 日商城汇总（品类 GMV、商城 GMV、单量、退款金额，各品类 GMV 之和等于商城 GMV）
+- **ads_card_refund_day_metric** — 城市 × 日权益卡退款（申请量、通过量、核销后拒退量、退款金额、申请金额）
+
+两条固定业务规则（造数阶段写死，并由 `validate()` 与测试兜底）：
+
+- **实物运费**：江浙沪（上海/江苏/浙江，按收货省份判定）包邮，运费恒为 0；偏远地区（新疆/西藏/青海/内蒙古/宁夏/甘肃/海南）首重 18 元、续重 8 元/kg；其余地区首重 6 元、续重 2 元/kg；续重整公斤向上取整，所以非包邮区运费一定大于 0。
+- **权益卡核销后不可退款**：已核销的退款申请一律被拒（`reject_reason=CARD_REDEEMED_NOT_REFUNDABLE`），只有未核销申请能通过并产生退款金额。
 
 ## 快速开始
 
@@ -195,7 +203,7 @@
    ```bash
    # 克隆项目
    git clone <repository-url>
-   cd ride-nl2sql-python
+   cd ecom-nl2sql-python
    
    # 创建虚拟环境
    python -m venv venv
@@ -213,7 +221,7 @@
    # 编辑 .env 文件，填入必要配置
    # - LLM_API_KEY: DeepSeek API密钥
    # - DB_HOST: 数据中台地址（默认127.0.0.1）
-   # - DB_NAME: 数据中台库名（默认ride_platform）
+   # - DB_NAME: 数仓库名（默认 ecommerce_ops）
    ```
 
 3. **初始化数据库**
@@ -264,14 +272,13 @@
    docker compose down
    ```
 
-   SQLite 数据源有两份数据，按文件是否存在自动选择：
+   SQLite 数据源默认只有一份数据：
 
    | 文件位置（宿主机 → 容器） | 内容 | 何时生效 |
    |---|---|---|
-   | `data/ride_platform.db` → `/ride-data-platform/data/ride_platform.db` | 数据中台真实四层数仓（ODS/DWD/DWS/ADS，约 222 万行） | 文件存在时优先使用，只读、跳过 schema 初始化 |
-   | 镜像内 `data/ride_hailing.db` | `scripts/generate_data.py` 生成的演示样本 | 数仓快照不存在时回退 |
+   | `data/ecommerce_ops.db` | `scripts/seed_ecommerce_db.py` 生成的电商售后演示数仓 | 默认数据源，只读查询、跳过 schema 初始化 |
 
-   要演示真实数据，把数据中台的 `data/ride_platform.db` 放到 `./data/` 再 `docker compose up -d` 即可，无需改代码或环境变量。此时仪表盘与自由 SQL 都会走 ADS 宽表（`ads_city_day_metric` / `ads_coupon_day_metric` / `ads_driver_day_metric`），数据日期范围为 2026-08-01 ~ 2026-10-08。
+   数据日期范围固定 2026-08-01 ~ 2026-10-08；语义层与评测集的 gold SQL 都直接跑这份库。需要接其它数仓时，用环境变量 `NL2SQL_DB_PATH` 指向目标只读快照即可。
 
    启动后访问 `http://<服务器IP>/`，默认账号 `admin` / `Admin@123`（用户名不是邮箱，邮箱 admin@local 仅作展示）。
 
@@ -350,9 +357,9 @@ curl -X POST localhost:8000/api/nlsql/session/<id>/confirm
 | GET | /api/report/generate | 生成运营报告（week/month） |
 | GET | /api/report/metrics | 获取核心指标 |
 | GET | /api/report/trend | 获取趋势数据 |
-| GET | /api/report/coupon-analysis | 卡券分析 |
-| GET | /api/report/top-drivers | TOP司机排名 |
-| GET | /api/report/hourly-distribution | 时段分布 |
+| GET | /api/report/after-sale-analysis | 售后原因分析 |
+| GET | /api/report/top-buyers | TOP买家排名 |
+| GET | /api/report/channel-distribution | 渠道分布 |
 
 ### 异常检测API
 
@@ -368,19 +375,19 @@ curl -X POST localhost:8000/api/nlsql/session/<id>/confirm
 # 自然语言查询
 curl -X POST "http://127.0.0.1:8001/api/query/" \
   -H "Content-Type: application/json" \
-  -d '{"question": "哪个价位的卡券核销率最高？"}'
+  -d '{"question": "2026年9月各售后原因的退款完成率是多少？"}'
 
 # 带认证的查询
 curl -X POST "http://127.0.0.1:8001/api/query/" \
   -H "Content-Type: application/json" \
   -H "Authorization: Bearer <your-token>" \
-  -d '{"question": "最近30天哪个司机的订单量最多？"}'
+  -d '{"question": "2026年9月各买家分层的下单买家数是多少？"}'
 ```
 
 ## 项目结构
 
 ```
-ride-nl2sql-python/
+ecom-nl2sql-python/
 ├── app/                          # 应用代码
 │   ├── api/                     # API路由层
 │   │   ├── auth.py              # 认证API（注册/登录/API密钥）
@@ -492,7 +499,7 @@ services:
   grafana:    # 监控仪表盘 (端口 3000)
 ```
 
-> 本项目**不自带 MySQL 容器**。需要 MySQL 时连的是数据中台 `ride-data-platform` 的实例
+> 本项目**不自带 MySQL 容器**。需要 MySQL 时连的是数据中台 `ecom-data-platform` 的实例
 > （其 `docker-compose.mysql.yml` 起 MySQL 8.4 并提供只读账号 `nl2sql_ro`），
 > 通过 `DB_DRIVER=mysql` + `DB_HOST/DB_NAME/DB_USER/DB_PASSWORD` 切换，代码无需改动。
 
@@ -533,7 +540,7 @@ pytest --cov=app --cov-report=html
 | DB_DRIVER | 数据源类型（sqlite / mysql） | sqlite |
 | DB_HOST | 数据中台地址 | 127.0.0.1 |
 | DB_PORT | 数据中台端口 | 3306 |
-| DB_NAME | 数据中台库名 | ride_platform |
+| DB_NAME | 数仓库名 | ecommerce_ops |
 | DB_USER | 数据中台只读账号 | nl2sql_ro |
 | DB_PASSWORD | 数据中台只读密码 | nl2sql_ro123 |
 | DB_WRITE_USER | 数据中台写入账号（仅 DML） | nl2sql_rw |
@@ -652,11 +659,10 @@ v0.1.0 (原型) ──▶ v0.2.0 (准生产) ──▶ v0.3.0 (生产级) ──
 
 ### 文件
 
-- `eval/nl2sql/evaluation_set.json`：22 条中文运营问题 + gold SQL + 结果形态断言。
-  - 8 类题型覆盖难度阶梯：单表聚合 4 / 条件过滤 4 / 多表 JOIN 4 / 时间过滤 2 / TopN 2 / 核销率计算 2 / 子查询或 CTE 2 / 维度下钻（城市、司机等级）2。
-  - gold SQL 严格对齐真实列名（`order_time` / `order_amount` / `face_value` / `issued_at` 等）。
-- `eval/nl2sql/run_eval.py`：用可复现 `--seed` 生成**独立评测库**（不污染业务库 `data/ride_hailing.db`，产物 `data/eval_nl2sql.db` 已被 `.gitignore` 的 `data/*.db` 忽略）；采用 DROP+CREATE 重建保证可复现；无 key 时仅校验 gold SQL 正确性（CI 可跑），`--with-llm` 时跑真实 NL2SQL 准确率。
-- `tests/test_nl2sql_eval.py`：纳入 pytest，保证评测集 gold SQL 本身正确、形态符合预期。
+- `eval/nl2sql/evaluation_set.json`：35 条电商售后运营问题 + gold SQL + 结果形态断言。
+  - 覆盖 single_metric / ratio_metric / coupon_metric / driver_metric / time_dimension / city_dimension / coupon_dimension / driver_dimension / cross_dimension / multi_city_filter / city_filter / negative_clarify / multi_turn / negative_reject / empty_result / boundary_date / city_alias / security。
+  - gold SQL 严格对齐演示数仓列名（`dt` / `gmv` / `order_count` / `after_sale_reason` / `buyer_level` 等），全部可直接在 `data/ecommerce_ops.db` 执行；每个正向用例还带 `expected_plan`，由 `compiler.compile_plan` 编译后必须与 gold 结果完全一致。
+- `tests/test_nl2sql_eval.py`：纳入 pytest，保证评测集 gold SQL 本身正确、语义层与 gold 口径一致。
 
 ### 用法
 
@@ -807,31 +813,31 @@ pytest tests/test_nl2sql_eval.py
 基于网约车数据运营实际场景，新增数据模拟、运营报告、异常检测三大业务功能。
 
 #### 📊 真实数据模拟
-- 新增 `scripts/generate_data.py` — 网约车运营数据生成器：
-  - 支持自定义：天数（`--days`）、司机数（`--drivers`）、订单数（`--orders`）、卡券数（`--coupons`）
-  - 生成数据：司机信息、卡券类型、卡券发放记录、订单记录、核销记录
-  - 真实模拟：城市分布、时段高峰、金额分布、核销率、司机等级
-  - 使用示例：`python scripts/generate_data.py --days 30 --drivers 100 --orders 5000`
+- 新增 `scripts/generate_data.py` — 电商订单售后运营数据生成器：
+  - 支持自定义：天数（`--days`）、截止日期（`--end`）、输出库（`--db`）
+  - 生成数据：ADS 宽表（订单日表 / 售后原因日表 / 买家日表 / 品类运费日表 / 品类日汇总表 / 权益卡退款日表），落 `data/ecommerce_ops.db`
+  - 真实模拟：城市分布、渠道差异、客单价波动、退款率、买家分层
+  - 使用示例：`python scripts/generate_data.py --days 30 --end 2026-10-08`
 
 #### 📈 运营报告自动生成
-- 新增 `app/report/generator.py` — 运营报告生成器：
-  - 核心指标：订单数/金额/完成率/卡券使用率
-  - 趋势分析：近7天订单/金额/司机趋势
-  - 卡券分析：各类型核销率对比
-  - TOP司机：按金额排名
-  - 时段分布：24小时订单分布
-  - 运营建议：基于数据的策略建议
+- 新增 `app/report/generator.py` — 电商售后运营报告生成器：
+  - 核心指标：成交单量/成交额/退款单量/退款率/售后单量/退款金额/退款完成率
+  - 趋势分析：近 30 天成交与退款趋势
+  - 售后分析：各售后原因的售后单量与审批通过率对比
+  - TOP买家：按支付金额排名，标注买家分层
+  - 渠道分布：各下单渠道的成交与退款对比
+  - 运营建议：基于数据的售后治理策略建议
 - 新增 `app/api/report.py` — 6 个 API：
   - `GET /api/report/generate` — 生成运营报告（支持 week/month）
   - `GET /api/report/metrics` — 获取核心指标
   - `GET /api/report/trend` — 获取趋势数据
-  - `GET /api/report/coupon-analysis` — 卡券分析
-  - `GET /api/report/top-drivers` — TOP司机排名
-  - `GET /api/report/hourly-distribution` — 时段分布
+  - `GET /api/report/after-sale-analysis` — 售后原因分析
+  - `GET /api/report/top-buyers` — TOP买家排名
+  - `GET /api/report/channel-distribution` — 渠道分布
 
 #### 🚨 异常检测与告警
 - 新增 `app/anomaly/detector.py` — 异常检测器：
-  - 检测类型：订单下降/金额下降/核销率下降/司机下降/异常激增/低核销率
+  - 检测类型：成交单量下降/成交额下降/退款率上升/售后单量激增/退款金额异常
   - 异常级别：INFO / WARNING / CRITICAL
   - 阈值配置：可自定义各指标告警阈值
 - 新增 `app/api/anomaly.py` — 3 个 API：
@@ -868,7 +874,7 @@ pytest tests/test_nl2sql_eval.py
 - 重写 `app/static/index.html` — 四 Tab 布局：
   - **仪表盘** — 统计卡片（带趋势指标）+ 今日查询趋势图 + 状态分布图
   - **智能查询** — 保留原有查询功能
-  - **数据图表** — 4 种图表：卡券面值饼图、核销趋势折线图、订单金额柱状图、司机活跃度雷达图
+  - **数据图表** — 4 种图表：售后原因分布饼图、退款趋势折线图、成交额柱状图、买家分层雷达图
   - **查询历史** — 历史列表 + 搜索 + 收藏 + 分页 + CSV/JSON 导出按钮
   - Tab 切换、防抖搜索、移动端适配
 
@@ -930,15 +936,15 @@ pytest tests/test_nl2sql_eval.py
   - `app` — FastAPI 应用（端口 8001），默认 SQLite 数据源
   - `nginx` — 反向代理（端口 80）+ 安全头 + 请求限制
 - 可选监控栈：`docker compose --profile monitoring up -d` 追加 `prometheus`（9090）与 `grafana`（3000）
-- MySQL 模式不内置容器，连接数据中台 `ride-data-platform` 的 `ride_platform` 库
+- MySQL 模式不内置容器；默认数仓是本地电商售后演示库 `data/ecommerce_ops.db`（sqlite）
 - 新增 `nginx.conf` — 反向代理配置
 - 新增 `.dockerignore` — 构建排除规则
 
 #### 🎨 前端数据可视化（P1）
 - 新增 `app/static/index.html` — 完整响应式 Web 界面：
-  - 仪表盘卡片（总卡券数 / 核销数 / 核销率）
+  - 仪表盘卡片（成交额 / 售后单量 / 退款完成率）
   - 智能查询输入框（支持回车提交）
-  - Chart.js 图表（卡券面值饼图 + 核销趋势折线图）
+  - Chart.js 图表（售后原因分布饼图 + 退款趋势折线图）
   - 查询结果展示（摘要 / 洞察 / 建议 / SQL / 数据表格）
   - 移动端适配
 

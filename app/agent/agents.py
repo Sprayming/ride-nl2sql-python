@@ -830,13 +830,13 @@ class ReportAgent(BaseAgent):
         question_lower = question.lower()
         
         # 自主决策：根据问题和数据确定重点
-        if any(kw in question_lower for kw in ["优惠", "券", "核销"]):
-            focus.append("coupon_performance")
+        if any(kw in question_lower for kw in ["售后", "退款", "退货"]):
+            focus.append("after_sale_performance")
         
-        if any(kw in question_lower for kw in ["司机", "运力"]):
-            focus.append("driver_analysis")
+        if any(kw in question_lower for kw in ["买家", "会员", "分层"]):
+            focus.append("buyer_analysis")
         
-        if any(kw in question_lower for kw in ["订单", "收入", "金额"]):
+        if any(kw in question_lower for kw in ["订单", "成交额", "收入", "金额"]):
             focus.append("order_analysis")
         
         if analysis_result.get("insights"):
@@ -925,20 +925,20 @@ class ReportAgent(BaseAgent):
                 })
 
         # 基于焦点生成建议
-        if "coupon_performance" in focus:
+        if "after_sale_performance" in focus:
             recommendations.append({
-                "category": "coupon",
-                "action": "分析优惠券使用情况，优化发券策略",
+                "category": "after_sale",
+                "action": "分析各售后原因的退款结构与完成率，优化售后处理策略",
                 "priority": "high",
-                "basis": "优惠券核销率分析"
+                "basis": "退款率与售后原因分析"
             })
 
-        if "driver_analysis" in focus:
+        if "buyer_analysis" in focus:
             recommendations.append({
-                "category": "driver",
-                "action": "关注司机活跃度，制定激励措施",
+                "category": "buyer",
+                "action": "关注下单买家数与买家分层结构，制定复购激励措施",
                 "priority": "medium",
-                "basis": "司机行为分析"
+                "basis": "买家分层分析"
             })
 
         # 通用建议

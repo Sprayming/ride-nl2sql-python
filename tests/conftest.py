@@ -23,7 +23,7 @@ def test_settings():
     return Settings(
         db_host="127.0.0.1",
         db_port=3306,
-        db_name="test_ride_hailing",
+        db_name="test_ecommerce_ops",
         db_user="root",
         db_password="",
         llm_api_key="test-key",
@@ -36,29 +36,28 @@ def test_settings():
 @pytest.fixture(scope="session")
 def sample_question():
     """示例问题"""
-    return "哪个价位的卡券核销率最高？"
+    return "2026 年 9 月各售后原因的退款完成率是多少？"
 
 @pytest.fixture(scope="session")
 def sample_sql():
     """示例SQL"""
     return """
     SELECT 
-        ct.value as coupon_value,
-        COUNT(r.id) as redemption_count,
-        COUNT(DISTINCT c.id) as coupon_count,
-        ROUND(COUNT(r.id) * 100.0 / COUNT(DISTINCT c.id), 2) as redemption_rate
-    FROM coupon_types ct
-    JOIN coupons c ON c.coupon_type_id = ct.id
-    LEFT JOIN redemptions r ON r.coupon_id = c.id
-    GROUP BY ct.id, ct.value
-    ORDER BY redemption_rate DESC
+        after_sale_reason,
+        SUM(after_sale_orders) as after_sale_orders,
+        SUM(approved_orders) as approved_orders,
+        ROUND(SUM(approved_orders) * 1.0 / NULLIF(SUM(after_sale_orders), 0), 4) as refund_completion_rate
+    FROM ads_after_sale_day_metric
+    WHERE dt >= '2026-09-01' AND dt < '2026-10-01'
+    GROUP BY after_sale_reason
+    ORDER BY refund_completion_rate DESC
     """
 
 @pytest.fixture(scope="session")
 def sample_data():
     """示例数据"""
     return [
-        {"coupon_value": 10, "redemption_count": 150, "coupon_count": 200, "redemption_rate": 75.0},
-        {"coupon_value": 20, "redemption_count": 120, "coupon_count": 180, "redemption_rate": 66.67},
-        {"coupon_value": 50, "redemption_count": 80, "coupon_count": 150, "redemption_rate": 53.33},
+        {"after_sale_reason": "质量问题", "after_sale_orders": 1200, "approved_orders": 960, "refund_completion_rate": 0.8},
+        {"after_sale_reason": "发货延迟", "after_sale_orders": 1100, "approved_orders": 825, "refund_completion_rate": 0.75},
+        {"after_sale_reason": "不想要了", "after_sale_orders": 1000, "approved_orders": 700, "refund_completion_rate": 0.7},
     ]

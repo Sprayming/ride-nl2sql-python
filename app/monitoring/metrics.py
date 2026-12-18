@@ -168,7 +168,7 @@ async def health_check():
     
     # 检查数据库
     try:
-        db_path = Path(__file__).resolve().parent.parent.parent / "data" / "ride_hailing.db"
+        db_path = Path(__file__).resolve().parent.parent.parent / "data" / "ecommerce_ops.db"
         conn = sqlite3.connect(str(db_path), timeout=5)
         cursor = conn.execute("SELECT 1")
         cursor.fetchone()
@@ -218,7 +218,7 @@ async def app_stats():
         import sqlite3
         from pathlib import Path
         
-        db_path = Path(__file__).resolve().parent.parent.parent / "data" / "ride_hailing.db"
+        db_path = Path(__file__).resolve().parent.parent.parent / "data" / "ecommerce_ops.db"
         conn = sqlite3.connect(str(db_path))
         
         stats = {
@@ -226,30 +226,30 @@ async def app_stats():
             "uptime_seconds": time.time() - APP_START_TIME._value.get(),
         }
         
-        # 获取数据统计
+        # 获取电商售后演示数仓的统计
         try:
-            cursor = conn.execute("SELECT COUNT(*) FROM drivers")
-            stats["total_drivers"] = cursor.fetchone()[0]
-        except:
-            stats["total_drivers"] = 0
-        
-        try:
-            cursor = conn.execute("SELECT COUNT(*) FROM orders")
+            cursor = conn.execute("SELECT COALESCE(SUM(order_count), 0) FROM ads_order_day_metric")
             stats["total_orders"] = cursor.fetchone()[0]
         except:
             stats["total_orders"] = 0
         
         try:
-            cursor = conn.execute("SELECT COUNT(*) FROM coupons")
-            stats["total_coupons"] = cursor.fetchone()[0]
+            cursor = conn.execute("SELECT COALESCE(SUM(gmv), 0) FROM ads_order_day_metric")
+            stats["total_gmv"] = round(cursor.fetchone()[0], 2)
         except:
-            stats["total_coupons"] = 0
+            stats["total_gmv"] = 0
         
         try:
-            cursor = conn.execute("SELECT COUNT(*) FROM redemptions")
-            stats["total_redemptions"] = cursor.fetchone()[0]
+            cursor = conn.execute("SELECT COALESCE(SUM(after_sale_orders), 0) FROM ads_after_sale_day_metric")
+            stats["total_after_sale_orders"] = cursor.fetchone()[0]
         except:
-            stats["total_redemptions"] = 0
+            stats["total_after_sale_orders"] = 0
+        
+        try:
+            cursor = conn.execute("SELECT COUNT(DISTINCT buyer_id) FROM ads_buyer_day_metric")
+            stats["total_buyers"] = cursor.fetchone()[0]
+        except:
+            stats["total_buyers"] = 0
         
         conn.close()
         

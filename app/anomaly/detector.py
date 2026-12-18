@@ -15,28 +15,28 @@ class AnomalyLevel(str, Enum):
 
 class AnomalyType(str, Enum):
     """异常类型"""
-    ORDER_DROP = "order_drop"              # 订单量下降
-    AMOUNT_DROP = "amount_drop"            # 金额下降
-    COUPON_DROP = "coupon_drop"            # 核销率下降
-    DRIVER_DROP = "driver_drop"            # 活跃司机下降
-    UNUSUAL_SPIKE = "usual_spike"          # 异常激增
-    LOW_REDEMPTION = "low_redemption"      # 低核销率
-    SUSPICIOUS_PATTERN = "suspicious"      # 可疑模式
+    ORDER_DROP = "order_drop"                # 订单量下降
+    AMOUNT_DROP = "amount_drop"              # 成交额下降
+    REFUND_SPIKE = "refund_spike"            # 退款率激增
+    BUYER_DROP = "buyer_drop"                # 下单买家数下降
+    UNUSUAL_SPIKE = "usual_spike"            # 异常激增
+    LOW_COMPLETION = "low_completion"        # 退款完成率过低
+    SUSPICIOUS_PATTERN = "suspicious"        # 可疑模式
 
 
 class AnomalyDetector:
-    """异常检测器"""
+    """异常检测器：基于电商售后演示数仓的三张 ADS 宽表"""
     
     def __init__(self):
-        self.db_path = Path(__file__).resolve().parent.parent.parent / "data" / "ride_hailing.db"
+        self.db_path = Path(__file__).resolve().parent.parent.parent / "data" / "ecommerce_ops.db"
         # 阈值配置
         self.thresholds = {
-            "order_drop_percent": 20,       # 订单下降超过20%告警
-            "amount_drop_percent": 25,      # 金额下降超过25%告警
-            "coupon_drop_percent": 30,      # 核销率下降超过30%告警
-            "driver_drop_percent": 15,      # 活跃司机下降超过15%告警
-            "spike_percent": 50,            # 异常激增超过50%告警
-            "low_redemption_percent": 10,   # 核销率低于10%告警
+            "order_drop_percent": 20,        # 订单下降超过20%告警
+            "amount_drop_percent": 25,       # 成交额下降超过25%告警
+            "refund_spike_percent": 30,      # 退款率上升超过30%告警
+            "buyer_drop_percent": 15,        # 下单买家数下降超过15%告警
+            "spike_percent": 50,             # 异常激增超过50%告警
+            "low_completion_percent": 70,    # 退款完成率低于70%告警
         }
     
     def _get_connection(self):
@@ -44,6 +44,20 @@ class AnomalyDetector:
         conn = sqlite3.connect(str(self.db_path))
         conn.row_factory = sqlite3.Row
         return conn
+
+    def _anchor_day(self, cursor) -> str:
+        """业务基准日：取数仓最后一天，避免演示库与系统当天错位导致空结果。"""
+        try:
+            row = cursor.execute("SELECT MAX(dt) FROM ads_order_day_metric").fetchone()
+            if row and row[0]:
+                return str(row[0])[:10]
+        except sqlite3.Error:
+            pass
+        return datetime.now().strftime("%Y-%m-%d")
+
+    @staticmethod
+    def _prev_day(day: str) -> str:
+        return (datetime.strptime(day, "%Y-%m-%d") - timedelta(days=1)).strftime("%Y-%m-%d")
     
     def detect_all(self) -> List[Dict]:
         """检测所有异常"""
@@ -52,9 +66,9 @@ class AnomalyDetector:
         # 检测各项指标
         anomalies.extend(self._detect_order_anomaly())
         anomalies.extend(self._detect_amount_anomaly())
-        anomalies.extend(self._detect_coupon_anomaly())
-        anomalies.extend(self._detect_driver_anomaly())
-        anomalies.extend(self._detect_low_redemption())
+        anomalies.extend(self._detect_buyer_anomaly())
+        anomalies.extend(self._detect_refund_anomaly())
+        anomalies.extend(self._detect_low_completion())
         
         # 按严重程度排序
         level_order = {AnomalyLevel.CRITICAL: 0, AnomalyLevel.WARNING: 1, AnomalyLevel.INFO: 2}
@@ -64,21 +78,25 @@ class AnomalyDetector:
         return anomalies
     
     def _detect_order_anomaly(self) -> List[Dict]:
-        """检测订单异常"""
+        """检测订单量异常"""
         conn = self._get_connection()
         cursor = conn.cursor()
         
         try:
             anomalies = []
+            today = self._anchor_day(cursor)
+            yesterday = self._prev_day(today)
             
-            # 获取今日和昨日订单数
-            today = datetime.now().strftime("%Y-%m-%d")
-            yesterday = (datetime.now() - timedelta(days=1)).strftime("%Y-%m-%d")
-            
-            cursor.execute("SELECT COUNT(*) FROM orders WHERE DATE(order_time) = ? AND status = 'completed'", (today,))
+            cursor.execute(
+                "SELECT COALESCE(SUM(order_count), 0) FROM ads_order_day_metric WHERE dt = ?",
+                (today,),
+            )
             today_orders = cursor.fetchone()[0]
             
-            cursor.execute("SELECT COUNT(*) FROM orders WHERE DATE(order_time) = ? AND status = 'completed'", (yesterday,))
+            cursor.execute(
+                "SELECT COALESCE(SUM(order_count), 0) FROM ads_order_day_metric WHERE dt = ?",
+                (yesterday,),
+            )
             yesterday_orders = cursor.fetchone()[0]
             
             if yesterday_orders > 0:
@@ -91,7 +109,7 @@ class AnomalyDetector:
                         "type": AnomalyType.ORDER_DROP,
                         "level": level,
                         "message": f"订单量异常下降 {abs(change_percent):.1f}%（昨日 {yesterday_orders}，今日 {today_orders}）",
-                        "metric": "orders",
+                        "metric": "order_count",
                         "today_value": today_orders,
                         "yesterday_value": yesterday_orders,
                         "change_percent": round(change_percent, 1),
@@ -104,7 +122,7 @@ class AnomalyDetector:
                         "type": AnomalyType.UNUSUAL_SPIKE,
                         "level": AnomalyLevel.INFO,
                         "message": f"订单量异常激增 {change_percent:.1f}%（昨日 {yesterday_orders}，今日 {today_orders}）",
-                        "metric": "orders",
+                        "metric": "order_count",
                         "today_value": today_orders,
                         "yesterday_value": yesterday_orders,
                         "change_percent": round(change_percent, 1),
@@ -116,20 +134,25 @@ class AnomalyDetector:
             conn.close()
     
     def _detect_amount_anomaly(self) -> List[Dict]:
-        """检测金额异常"""
+        """检测成交额异常"""
         conn = self._get_connection()
         cursor = conn.cursor()
         
         try:
             anomalies = []
+            today = self._anchor_day(cursor)
+            yesterday = self._prev_day(today)
             
-            today = datetime.now().strftime("%Y-%m-%d")
-            yesterday = (datetime.now() - timedelta(days=1)).strftime("%Y-%m-%d")
-            
-            cursor.execute("SELECT SUM(order_amount) FROM orders WHERE DATE(order_time) = ? AND status = 'completed'", (today,))
+            cursor.execute(
+                "SELECT COALESCE(SUM(gmv), 0) FROM ads_order_day_metric WHERE dt = ?",
+                (today,),
+            )
             today_amount = cursor.fetchone()[0] or 0
             
-            cursor.execute("SELECT SUM(order_amount) FROM orders WHERE DATE(order_time) = ? AND status = 'completed'", (yesterday,))
+            cursor.execute(
+                "SELECT COALESCE(SUM(gmv), 0) FROM ads_order_day_metric WHERE dt = ?",
+                (yesterday,),
+            )
             yesterday_amount = cursor.fetchone()[0] or 0
             
             if yesterday_amount > 0:
@@ -140,8 +163,8 @@ class AnomalyDetector:
                     anomalies.append({
                         "type": AnomalyType.AMOUNT_DROP,
                         "level": level,
-                        "message": f"订单金额异常下降 {abs(change_percent):.1f}%（昨日 ¥{yesterday_amount:,.2f}，今日 ¥{today_amount:,.2f}）",
-                        "metric": "amount",
+                        "message": f"成交额异常下降 {abs(change_percent):.1f}%（昨日 ¥{yesterday_amount:,.2f}，今日 ¥{today_amount:,.2f}）",
+                        "metric": "gmv",
                         "today_value": round(today_amount, 2),
                         "yesterday_value": round(yesterday_amount, 2),
                         "change_percent": round(change_percent, 1),
@@ -152,75 +175,39 @@ class AnomalyDetector:
         finally:
             conn.close()
     
-    def _detect_coupon_anomaly(self) -> List[Dict]:
-        """检测卡券异常"""
+    def _detect_buyer_anomaly(self) -> List[Dict]:
+        """检测下单买家异常"""
         conn = self._get_connection()
         cursor = conn.cursor()
         
         try:
             anomalies = []
+            today = self._anchor_day(cursor)
+            yesterday = self._prev_day(today)
             
-            # 检测各类卡券的核销率
-            cursor.execute("""
-                SELECT ct.name, ct.face_value,
-                       COUNT(DISTINCT c.id) as total,
-                       COUNT(DISTINCT r.id) as redeemed
-                FROM coupon_types ct
-                LEFT JOIN coupons c ON c.coupon_type_id = ct.id
-                LEFT JOIN redemptions r ON r.coupon_id = c.id
-                WHERE c.id IS NOT NULL
-                GROUP BY ct.id, ct.name, ct.face_value
-            """)
+            cursor.execute(
+                "SELECT COUNT(DISTINCT buyer_id) FROM ads_buyer_day_metric WHERE dt = ?",
+                (today,),
+            )
+            today_buyers = cursor.fetchone()[0]
             
-            for row in cursor.fetchall():
-                name, value, total, redeemed = row
-                if total > 0:
-                    redemption_rate = redeemed / total * 100
-                    
-                    if redemption_rate < self.thresholds["low_redemption_percent"]:
-                        anomalies.append({
-                            "type": AnomalyType.LOW_REDEMPTION,
-                            "level": AnomalyLevel.WARNING,
-                            "message": f"{name}（¥{value}）核销率过低：{redemption_rate:.1f}%（{redeemed}/{total}）",
-                            "metric": "coupon_redemption",
-                            "coupon_name": name,
-                            "coupon_value": value,
-                            "redemption_rate": round(redemption_rate, 1),
-                            "detected_at": datetime.now().isoformat(),
-                        })
+            cursor.execute(
+                "SELECT COUNT(DISTINCT buyer_id) FROM ads_buyer_day_metric WHERE dt = ?",
+                (yesterday,),
+            )
+            yesterday_buyers = cursor.fetchone()[0]
             
-            return anomalies
-        finally:
-            conn.close()
-    
-    def _detect_driver_anomaly(self) -> List[Dict]:
-        """检测司机异常"""
-        conn = self._get_connection()
-        cursor = conn.cursor()
-        
-        try:
-            anomalies = []
-            
-            today = datetime.now().strftime("%Y-%m-%d")
-            yesterday = (datetime.now() - timedelta(days=1)).strftime("%Y-%m-%d")
-            
-            cursor.execute("SELECT COUNT(DISTINCT driver_id) FROM orders WHERE DATE(order_time) = ?", (today,))
-            today_drivers = cursor.fetchone()[0]
-            
-            cursor.execute("SELECT COUNT(DISTINCT driver_id) FROM orders WHERE DATE(order_time) = ?", (yesterday,))
-            yesterday_drivers = cursor.fetchone()[0]
-            
-            if yesterday_drivers > 0:
-                change_percent = (today_drivers - yesterday_drivers) / yesterday_drivers * 100
+            if yesterday_buyers > 0:
+                change_percent = (today_buyers - yesterday_buyers) / yesterday_buyers * 100
                 
-                if change_percent < -self.thresholds["driver_drop_percent"]:
+                if change_percent < -self.thresholds["buyer_drop_percent"]:
                     anomalies.append({
-                        "type": AnomalyType.DRIVER_DROP,
+                        "type": AnomalyType.BUYER_DROP,
                         "level": AnomalyLevel.WARNING,
-                        "message": f"活跃司机数异常下降 {abs(change_percent):.1f}%（昨日 {yesterday_drivers}，今日 {today_drivers}）",
-                        "metric": "active_drivers",
-                        "today_value": today_drivers,
-                        "yesterday_value": yesterday_drivers,
+                        "message": f"下单买家数异常下降 {abs(change_percent):.1f}%（昨日 {yesterday_buyers}，今日 {today_buyers}）",
+                        "metric": "active_buyers",
+                        "today_value": today_buyers,
+                        "yesterday_value": yesterday_buyers,
                         "change_percent": round(change_percent, 1),
                         "detected_at": datetime.now().isoformat(),
                     })
@@ -229,42 +216,89 @@ class AnomalyDetector:
         finally:
             conn.close()
     
-    def _detect_low_redemption(self) -> List[Dict]:
-        """检测整体低核销率"""
+    def _detect_refund_anomaly(self) -> List[Dict]:
+        """检测退款率异常"""
         conn = self._get_connection()
         cursor = conn.cursor()
         
         try:
             anomalies = []
-            
-            # 获取最近7天的核销率
-            week_ago = (datetime.now() - timedelta(days=7)).strftime("%Y-%m-%d")
+            today = self._anchor_day(cursor)
+            yesterday = self._prev_day(today)
             
             cursor.execute("""
-                SELECT COUNT(*) as total, 
-                       SUM(CASE WHEN status = 'used' THEN 1 ELSE 0 END) as used
-                FROM coupons
-                WHERE DATE(issued_at) >= ?
-            """, (week_ago,))
+                SELECT ROUND(SUM(refund_orders) * 1.0 / NULLIF(SUM(order_count), 0), 4),
+                       COALESCE(SUM(refund_orders), 0),
+                       COALESCE(SUM(refund_amount), 0)
+                FROM ads_order_day_metric
+                WHERE dt = ?
+            """, (today,))
+            today_rate, today_refunds, today_refund_amount = cursor.fetchone()
             
-            row = cursor.fetchone()
-            total = row["total"]
-            used = row["used"]
+            cursor.execute("""
+                SELECT ROUND(SUM(refund_orders) * 1.0 / NULLIF(SUM(order_count), 0), 4)
+                FROM ads_order_day_metric
+                WHERE dt = ?
+            """, (yesterday,))
+            yesterday_rate = cursor.fetchone()[0]
             
-            if total > 0:
-                usage_rate = used / total * 100
+            if yesterday_rate and today_rate is not None:
+                change_percent = (today_rate - yesterday_rate) / yesterday_rate * 100
                 
-                if usage_rate < self.thresholds["low_redemption_percent"]:
+                if change_percent > self.thresholds["refund_spike_percent"]:
                     anomalies.append({
-                        "type": AnomalyType.LOW_REDEMPTION,
-                        "level": AnomalyLevel.CRITICAL,
-                        "message": f"近7天卡券整体使用率过低：{usage_rate:.1f}%（{used}/{total}）",
-                        "metric": "overall_coupon_usage",
-                        "usage_rate": round(usage_rate, 1),
-                        "total_coupons": total,
-                        "used_coupons": used,
+                        "type": AnomalyType.REFUND_SPIKE,
+                        "level": AnomalyLevel.CRITICAL if change_percent > 60 else AnomalyLevel.WARNING,
+                        "message": f"退款率异常上升 {change_percent:.1f}%（昨日 {yesterday_rate:.2%}，今日 {today_rate:.2%}）",
+                        "metric": "refund_rate",
+                        "today_value": today_rate,
+                        "yesterday_value": yesterday_rate,
+                        "change_percent": round(change_percent, 1),
+                        "today_refund_orders": today_refunds,
+                        "today_refund_amount": round(today_refund_amount, 2),
                         "detected_at": datetime.now().isoformat(),
                     })
+            
+            return anomalies
+        finally:
+            conn.close()
+    
+    def _detect_low_completion(self) -> List[Dict]:
+        """检测售后原因维度的低退款完成率"""
+        conn = self._get_connection()
+        cursor = conn.cursor()
+        
+        try:
+            anomalies = []
+            today = self._anchor_day(cursor)
+            week_ago = (datetime.strptime(today, "%Y-%m-%d") - timedelta(days=7)).strftime("%Y-%m-%d")
+            
+            cursor.execute("""
+                SELECT after_sale_reason,
+                       COALESCE(SUM(after_sale_orders), 0) AS total,
+                       COALESCE(SUM(approved_orders), 0) AS approved,
+                       ROUND(SUM(approved_orders) * 1.0 / NULLIF(SUM(after_sale_orders), 0), 4) AS completion_rate
+                FROM ads_after_sale_day_metric
+                WHERE dt > ? AND dt <= ?
+                GROUP BY after_sale_reason
+            """, (week_ago, today))
+            
+            for row in cursor.fetchall():
+                reason, total, approved, completion_rate = row
+                if total > 0 and completion_rate is not None:
+                    rate_percent = completion_rate * 100
+                    if rate_percent < self.thresholds["low_completion_percent"]:
+                        anomalies.append({
+                            "type": AnomalyType.LOW_COMPLETION,
+                            "level": AnomalyLevel.WARNING,
+                            "message": f"{reason}退款完成率过低：{rate_percent:.1f}%（{approved}/{total}）",
+                            "metric": "refund_completion_rate",
+                            "after_sale_reason": reason,
+                            "completion_rate": round(rate_percent, 1),
+                            "after_sale_orders": total,
+                            "approved_orders": approved,
+                            "detected_at": datetime.now().isoformat(),
+                        })
             
             return anomalies
         finally:

@@ -12,7 +12,7 @@ from app.nlsql.sql_guard import guard_sql
 
 
 def test_write_blocked_by_default():
-    result = guard_sql("INSERT INTO orders (id) VALUES (1)")
+    result = guard_sql("INSERT INTO refund_applications (application_id) VALUES ('RA-1')")
     assert not result.ok
     assert result.reason == "write_disabled"
 
@@ -20,9 +20,9 @@ def test_write_blocked_by_default():
 @pytest.mark.parametrize(
     "sql",
     [
-        "INSERT INTO orders (id) VALUES (1)",
-        "UPDATE orders SET id = 2 WHERE id = 1",
-        "DELETE FROM orders WHERE id = 1",
+        "INSERT INTO refund_applications (application_id) VALUES ('RA-1')",
+        "UPDATE refund_applications SET amount = 2 WHERE application_id = 'RA-1'",
+        "DELETE FROM refund_applications WHERE application_id = 'RA-1'",
     ],
 )
 def test_dml_allowed_when_write_enabled(sql):
@@ -34,8 +34,8 @@ def test_dml_allowed_when_write_enabled(sql):
     "sql",
     [
         "CREATE TABLE evil (id INT)",
-        "DROP TABLE orders",
-        "ALTER TABLE orders ADD COLUMN evil TEXT",
+        "DROP TABLE refund_applications",
+        "ALTER TABLE refund_applications ADD COLUMN evil TEXT",
     ],
 )
 def test_ddl_rejected_even_when_write_enabled(sql):
@@ -43,7 +43,7 @@ def test_ddl_rejected_even_when_write_enabled(sql):
 
 
 def test_cross_database_write_rejected():
-    result = guard_sql("DELETE FROM other_db.orders", allow_write=True)
+    result = guard_sql("DELETE FROM other_db.refund_applications", allow_write=True)
     assert not result.ok
     assert result.reason == "cross_database"
 
@@ -52,7 +52,7 @@ def test_cross_database_write_rejected():
 def sqlite_env(tmp_path, monkeypatch):
     db = tmp_path / "write.db"
     conn = sqlite3.connect(db)
-    conn.execute("CREATE TABLE orders (id INTEGER PRIMARY KEY, amount REAL)")
+    conn.execute("CREATE TABLE refund_applications (application_id TEXT PRIMARY KEY, amount REAL)")
     conn.commit()
     conn.close()
 
@@ -69,14 +69,14 @@ def sqlite_env(tmp_path, monkeypatch):
 def _count(db) -> int:
     conn = sqlite3.connect(db)
     try:
-        return conn.execute("SELECT COUNT(*) FROM orders").fetchone()[0]
+        return conn.execute("SELECT COUNT(*) FROM refund_applications").fetchone()[0]
     finally:
         conn.close()
 
 
 def test_insert_commits_and_audits(sqlite_env, tmp_path):
     result = sql_executor.run_write_sql(
-        "INSERT INTO orders (id, amount) VALUES (1, 10)", confirm=True
+        "INSERT INTO refund_applications (application_id, amount) VALUES ('RA-1', 10)", confirm=True
     )
     assert result["affected_rows"] == 1
     assert _count(sqlite_env) == 1
@@ -90,7 +90,7 @@ def test_insert_commits_and_audits(sqlite_env, tmp_path):
 def test_over_limit_rolls_back(sqlite_env):
     with pytest.raises(sql_executor.SQLExecutionError) as exc:
         sql_executor.run_write_sql(
-            "INSERT INTO orders (id) VALUES (1), (2), (3)", confirm=True
+            "INSERT INTO refund_applications (application_id) VALUES ('RA-1'), ('RA-2'), ('RA-3')", confirm=True
         )
     assert exc.value.reason == "execution_error"
     assert _count(sqlite_env) == 0
@@ -98,21 +98,21 @@ def test_over_limit_rolls_back(sqlite_env):
 
 def test_write_requires_confirm(sqlite_env):
     with pytest.raises(sql_executor.SQLExecutionError) as exc:
-        sql_executor.run_write_sql("INSERT INTO orders (id) VALUES (1)")
+        sql_executor.run_write_sql("INSERT INTO refund_applications (application_id) VALUES ('RA-1')")
     assert exc.value.reason == "write_not_confirmed"
 
 
 def test_write_requires_global_switch(sqlite_env, monkeypatch):
     monkeypatch.setattr(settings, "sql_write_enabled", False)
     with pytest.raises(sql_executor.SQLExecutionError) as exc:
-        sql_executor.run_write_sql("INSERT INTO orders (id) VALUES (1)", confirm=True)
+        sql_executor.run_write_sql("INSERT INTO refund_applications (application_id) VALUES ('RA-1')", confirm=True)
     assert exc.value.reason == "write_disabled"
 
 
-def _amount(db, order_id=1):
+def _amount(db, application_id='RA-1'):
     conn = sqlite3.connect(db)
     try:
-        row = conn.execute("SELECT amount FROM orders WHERE id = ?", (order_id,)).fetchone()
+        row = conn.execute("SELECT amount FROM refund_applications WHERE application_id = ?", (application_id,)).fetchone()
         return None if row is None else row[0]
     finally:
         conn.close()
@@ -120,10 +120,10 @@ def _amount(db, order_id=1):
 
 def test_update_rollback_restores_old_value(sqlite_env):
     sql_executor.run_write_sql(
-        "INSERT INTO orders (id, amount) VALUES (1, 10)", confirm=True
+        "INSERT INTO refund_applications (application_id, amount) VALUES ('RA-1', 10)", confirm=True
     )
     result = sql_executor.run_write_sql(
-        "UPDATE orders SET amount = 99 WHERE id = 1", confirm=True
+        "UPDATE refund_applications SET amount = 99 WHERE application_id = 'RA-1'", confirm=True
     )
     assert result["rollback_available"] is True
     assert _amount(sqlite_env) == 99
@@ -135,9 +135,9 @@ def test_update_rollback_restores_old_value(sqlite_env):
 
 def test_delete_rollback_restores_row(sqlite_env):
     sql_executor.run_write_sql(
-        "INSERT INTO orders (id, amount) VALUES (1, 10)", confirm=True
+        "INSERT INTO refund_applications (application_id, amount) VALUES ('RA-1', 10)", confirm=True
     )
-    result = sql_executor.run_write_sql("DELETE FROM orders WHERE id = 1", confirm=True)
+    result = sql_executor.run_write_sql("DELETE FROM refund_applications WHERE application_id = 'RA-1'", confirm=True)
     assert _count(sqlite_env) == 0
 
     sql_executor.run_rollback_sql(result["audit_id"], confirm=True)
@@ -148,24 +148,24 @@ def test_delete_rollback_restores_row(sqlite_env):
 def test_update_over_limit_rejected_before_write(sqlite_env):
     conn = sqlite3.connect(sqlite_env)
     conn.executemany(
-        "INSERT INTO orders (id, amount) VALUES (?, ?)",
-        [(1, 10), (2, 20), (3, 30)],
+        "INSERT INTO refund_applications (application_id, amount) VALUES (?, ?)",
+        [('RA-1', 10), ('RA-2', 20), ('RA-3', 30)],
     )
     conn.commit()
     conn.close()
 
     with pytest.raises(sql_executor.SQLExecutionError) as exc:
-        sql_executor.run_write_sql("UPDATE orders SET amount = 0", confirm=True)
+        sql_executor.run_write_sql("UPDATE refund_applications SET amount = 0", confirm=True)
     assert exc.value.reason == "too_many_rows"
     assert _amount(sqlite_env) == 10
 
 
 def test_rollback_requires_confirm(sqlite_env):
     sql_executor.run_write_sql(
-        "INSERT INTO orders (id, amount) VALUES (1, 10)", confirm=True
+        "INSERT INTO refund_applications (application_id, amount) VALUES ('RA-1', 10)", confirm=True
     )
     result = sql_executor.run_write_sql(
-        "UPDATE orders SET amount = 99 WHERE id = 1", confirm=True
+        "UPDATE refund_applications SET amount = 99 WHERE application_id = 'RA-1'", confirm=True
     )
     with pytest.raises(sql_executor.SQLExecutionError) as exc:
         sql_executor.run_rollback_sql(result["audit_id"])

@@ -13,9 +13,9 @@ if [ ! -d ".venv" ]; then
   ./.venv/bin/pip install -q -r requirements.txt
 fi
 
-if [ ! -f "data/ride_hailing.db" ]; then
-  echo "[INFO] 未发现数据库，生成示例数据（约 30 秒）..."
-  ./.venv/bin/python scripts/generate_data.py
+if [ ! -f "data/ecommerce_ops.db" ]; then
+  echo "[INFO] 未发现数据库，生成电商售后演示数据（约 30 秒）..."
+  ./.venv/bin/python scripts/seed_ecommerce_db.py
 fi
 
 echo "[INFO] Web UI : http://127.0.0.1:8001/"

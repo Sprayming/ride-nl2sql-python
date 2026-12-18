@@ -124,6 +124,8 @@ def choose(session: Session, choice: Choice, catalog: Catalog = CATALOG) -> None
         dimensions=old.dimensions,
         city=old.city,
         cities=old.cities,
+        category=old.category,
+        freight_zone=old.freight_zone,
         end_inclusive=True if choice.start else old.end_inclusive,
     )
 

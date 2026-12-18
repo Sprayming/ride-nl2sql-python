@@ -19,12 +19,18 @@ from app.nlsql.semantic.types import Plan
 
 # 维度关键词 → 计划里的维度名。顺序有意义：先匹配更具体的说法。
 _DIMENSION_RULES = (
-    ("coupon_type", ("券类型", "卡券类型", "券种")),
-    ("driver_level", ("司机分层", "司机等级", "分层")),
+    ("after_sale_reason", ("售后原因", "退款原因", "售后类型")),
+    ("buyer_level", ("买家分层", "买家等级", "会员分层", "分层")),
+    ("freight_zone", ("运费区", "运费区域", "包邮区")),
+    ("category", ("品类", "品类结构")),
     ("city", ("按城市", "各城市", "分城市", "城市维度", "城市")),
     ("month", ("按月", "月度", "每月", "自然月")),
     ("day", ("按天", "按日", "每天", "每日", "日粒度")),
 )
+
+# 品类与运费区筛选：快路径不会猜筛选条件，出现这些词就交回 planner，
+# 否则「江浙沪包邮订单的运费收入」会被错算成全量运费。
+_FILTER_HINTS = ("包邮", "江浙沪", "偏远", "实物", "权益卡", "虚拟")
 
 # 「最近 N 天」这类相对说法：以数据结束日为锚点，而不是系统当天
 _RELATIVE_DAYS = re.compile(r"最近\s*(\d{1,3})\s*(?:天|日)")
@@ -38,7 +44,7 @@ _DATE_MONTH_DAY = re.compile(r"(?<!\d)(\d{1,2})\s*月\s*(\d{1,2})\s*日")
 # 「按 X」但 X 不是已建模维度：说明用户要的分组我们没有，不能静默降级成
 # 「总量」（那是另一个口径）。命中后交回 planner 判断是澄清还是不支撑。
 _UNKNOWN_GROUPING = re.compile(
-    r"按\s*(?!天|日|月|城市|券类型|卡券类型|券种|司机分层|司机等级|分层)"
+    r"按\s*(?!天|日|月|城市|售后原因|退款原因|买家分层|买家等级|分层|品类|运费区)"
 )
 
 _RANGE_SEPARATORS = ("至", "到", "~", "～", "-", "—", "一直到")
@@ -190,7 +196,7 @@ def diagnose(question: str) -> dict:
     metric: Optional[str] = None
     if not hits:
         missing.append("metric")
-        reasons.append("没有识别到明确的指标口径（例如成交额、订单量、取消率）")
+        reasons.append("没有识别到明确的指标口径（例如成交额、订单量、退款率）")
     elif len(hits) > 1:
         names = "、".join((CATALOG.metric(key) or {}).get("name") or key for key in hits)
         missing.append("metric")
@@ -232,11 +238,16 @@ def fast_plan(question: str) -> Optional[Plan]:
     if not metric:
         return None
 
+    # 提到品类 / 运费区的问句需要筛选条件，规则快路径不猜筛选，交给 planner
+    if any(hint in text for hint in _FILTER_HINTS):
+        logger.info("取数快路径放弃：问句含品类或运费区筛选，交回语义规划")
+        return None
+
     dimensions = _match_dimension(text, metric)
     if dimensions is None:
         return None
 
-    # 「按司机姓名」这类未建模维度：不能让规则算成「总量」蒙混过关
+    # 「按买家姓名」这类未建模维度：不能让规则算成「总量」蒙混过关
     if dimensions == ["none"] and _UNKNOWN_GROUPING.search(text):
         logger.info("取数快路径放弃：问句含未建模的分组维度，交回语义规划")
         return None

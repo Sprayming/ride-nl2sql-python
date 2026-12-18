@@ -4,7 +4,7 @@
 与各 Agent 独立数据集的区别：这里所有链路吃同一批问题、同一份 gold SQL，
 只比较可比的三个指标——答案是否正确、端到端延迟、token 成本。
 
-用法（在 ride-nl2sql-python 目录下）：
+用法（在 ecom-nl2sql-python 目录下）：
     .venv/bin/python eval/link_ab.py
     .venv/bin/python eval/link_ab.py --agents single_agent,sql_agent --repeat 2
 """

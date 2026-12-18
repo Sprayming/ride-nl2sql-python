@@ -67,8 +67,10 @@ _DIMENSION_LABELS = {
     "day": "按天",
     "month": "按月",
     "city": "按城市",
-    "driver_level": "按司机分层",
-    "coupon_type": "按券类型",
+    "after_sale_reason": "按售后原因",
+    "buyer_level": "按买家分层",
+    "category": "按品类",
+    "freight_zone": "按运费区",
 }
 
 
@@ -143,6 +145,8 @@ def _plan_display(plan) -> dict:
         "end": end,
         "city": plan.city,
         "cities": list(plan.cities or []),
+        "category": plan.category,
+        "freight_zone": plan.freight_zone,
     }
 
 

@@ -1,6 +1,6 @@
 """支持的中文日期语法；不能确定连续区间时交给日期选择器。
 
-对照 ride-nl2sql-java 的 DateEvidence.java：
+对照 ecom-nl2sql-java 的 DateEvidence.java：
 - 支持 2026年8月、2026年8月1日、8月1日至8月7日、ISO 日期、季度、全年；
 - 支持 今天/昨天/本月/上月；
 - 离散日期、排除条件、无法连成区间的写法一律返回 None。

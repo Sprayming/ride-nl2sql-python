@@ -42,6 +42,9 @@ def test_dataset_shape() -> None:
     assert len(CASES) >= 30
     ids = [case["case_id"] for case in CASES]
     assert len(ids) == len(set(ids))
+    # 两条业务规则（实物运费、权益卡核销后不可退款）必须有专门用例覆盖
+    categories = {case.get("category") for case in CASES}
+    assert {"mall_freight", "mall_category", "card_refund"} <= categories
 
 
 @pytest.mark.parametrize("case", CASES, ids=[case["case_id"] for case in CASES])
@@ -75,3 +78,78 @@ def test_gold_sql_and_semantic_layer_agree(warehouse, case: dict) -> None:
     sql = compile_plan(Plan(**case["expected_plan"]))
     semantic_rows, _ = execute_warehouse_sql(sql.text, sql.params, max_rows=1000)
     assert _normalize(semantic_rows) == _normalize(gold_rows), f"{case['case_id']} 语义层与 gold 不一致"
+
+
+# ---------------- 演示数仓的两条业务规则 ----------------
+
+def test_free_zone_freight_is_always_zero(warehouse) -> None:
+    """江浙沪包邮：freight_zone=free 的行运费恒为 0。"""
+    rows, _ = execute_warehouse_sql(
+        "SELECT COUNT(*) FROM ads_goods_day_metric WHERE freight_zone = 'free' AND freight_income <> 0",
+        max_rows=10,
+    )
+    assert rows[0][0] == 0
+    rows, _ = execute_warehouse_sql(
+        "SELECT ROUND(COALESCE(SUM(freight_income), 0), 2) FROM ads_goods_day_metric "
+        "WHERE freight_zone = 'free'",
+        max_rows=10,
+    )
+    assert rows[0][0] == 0.0
+
+
+def test_remote_zone_freight_is_positive_and_above_first_price(warehouse) -> None:
+    """偏远地区：首重 18 元、续重 8 元/kg，运费必须大于 0 且不低于首重价。"""
+    rows, _ = execute_warehouse_sql(
+        "SELECT COUNT(*) FROM ads_goods_day_metric "
+        "WHERE freight_zone = 'remote' AND freight_income < order_count * 18",
+        max_rows=10,
+    )
+    assert rows[0][0] == 0
+    rows, _ = execute_warehouse_sql(
+        "SELECT MIN(freight_income), MIN(freight_income * 1.0 / order_count), "
+        "MIN(order_count) FROM ads_goods_day_metric WHERE freight_zone = 'remote'",
+        max_rows=10,
+    )
+    minimum_total, minimum_avg, minimum_orders = rows[0]
+    assert minimum_orders >= 1
+    assert minimum_total > 0
+    assert minimum_avg >= 18
+
+
+def test_normal_zone_freight_uses_lower_price(warehouse) -> None:
+    rows, _ = execute_warehouse_sql(
+        "SELECT COUNT(*) FROM ads_goods_day_metric "
+        "WHERE freight_zone = 'normal' AND freight_income < order_count * 6",
+        max_rows=10,
+    )
+    assert rows[0][0] == 0
+
+
+def test_mall_category_gmv_sums_to_mall_gmv(warehouse) -> None:
+    """同一城市日各品类 GMV 之和等于商城 GMV。"""
+    rows, _ = execute_warehouse_sql(
+        "SELECT COUNT(*) FROM ("
+        "SELECT dt, city_name FROM ads_mall_category_day "
+        "GROUP BY dt, city_name, mall_gmv HAVING ABS(SUM(gmv) - MAX(mall_gmv)) > 0.01)",
+        max_rows=10,
+    )
+    assert rows[0][0] == 0
+
+
+def test_card_redeemed_refund_is_never_approved(warehouse) -> None:
+    """权益卡核销后不可退款：通过量只来自未核销申请，退款金额不超过申请金额。"""
+    rows, _ = execute_warehouse_sql(
+        "SELECT COUNT(*) FROM ads_card_refund_day_metric "
+        "WHERE approved_cnt + redeemed_reject_cnt > apply_cnt "
+        "OR refund_amount > apply_amount + 0.01 OR approved_cnt < 0",
+        max_rows=10,
+    )
+    assert rows[0][0] == 0
+    rows, _ = execute_warehouse_sql(
+        "SELECT SUM(redeemed_reject_cnt), SUM(approved_cnt), SUM(apply_cnt) "
+        "FROM ads_card_refund_day_metric",
+        max_rows=10,
+    )
+    rejected, approved, applied = rows[0]
+    assert rejected > 0
+    assert approved + rejected <= applied

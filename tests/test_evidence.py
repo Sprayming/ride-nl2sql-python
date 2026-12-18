@@ -44,8 +44,7 @@ def test_parse_relative_dates():
 def test_discrete_or_non_date_text_is_not_a_range():
     assert parse("2026年11月1日和11月7日") is None
     assert parse("2026年11月1日、11月7日") is None
-    assert parse("取消率") is None
-
+    assert parse("退款率") is None
 
 # ---------------- MeaningEvidence ----------------
 
@@ -61,7 +60,7 @@ def test_ambiguous_sales_term_requires_clarification_then_choice_resolves():
         status="query",
         reason="教学模拟",
         plan=plan,
-        tables=["ads_city_day_metric"],
+        tables=["ads_order_day_metric"],
         evidence={
             "metric": [Evidence(message=0, quote="销售额")],
             "date": [Evidence(message=0, quote="2026年8月")],
@@ -82,22 +81,22 @@ def test_ambiguous_sales_term_requires_clarification_then_choice_resolves():
 
 def test_negated_metric_is_not_evidence():
     plan = Plan(
-        metric="redemption_rate",
+        metric="refund_completion_rate",
         start="2026-09-01",
         end="2026-09-30",
         end_inclusive=True,
     )
     decision = Decision(
         status="query",
-        reason="看核销率",
+        reason="看退款完成率",
         plan=plan,
-        tables=["ads_coupon_day_metric"],
+        tables=["ads_after_sale_day_metric"],
         evidence={
-            "metric": [Evidence(message=0, quote="核销率")],
+            "metric": [Evidence(message=0, quote="退款完成率")],
             "date": [Evidence(message=0, quote="2026年9月")],
         },
     )
-    session = make_session(["不要按销售额，我要核销率"], decision)
+    session = make_session(["不要按销售额，我要退款完成率"], decision)
     query_rules.check(session)
     assert session.stage == "clarify"
     assert "metric" in (session.decision.missing_fields or [])
@@ -105,22 +104,22 @@ def test_negated_metric_is_not_evidence():
 
 def test_latest_message_overrides_earlier_ambiguous_term():
     plan = Plan(
-        metric="redemption_rate",
+        metric="refund_completion_rate",
         start="2026-09-01",
         end="2026-09-30",
         end_inclusive=True,
     )
     decision = Decision(
         status="query",
-        reason="看核销率",
+        reason="看退款完成率",
         plan=plan,
-        tables=["ads_coupon_day_metric"],
+        tables=["ads_after_sale_day_metric"],
         evidence={
-            "metric": [Evidence(message=1, quote="核销率")],
+            "metric": [Evidence(message=1, quote="退款完成率")],
             "date": [Evidence(message=0, quote="2026年9月")],
         },
     )
-    session = make_session(["2026年9月销售额", "按核销率看"], decision)
+    session = make_session(["2026年9月销售额", "按退款完成率看"], decision)
     query_rules.check(session)
     assert session.stage == "review"
 
@@ -136,7 +135,7 @@ def test_date_quote_must_match_plan_range():
         status="query",
         reason="看成交额",
         plan=plan,
-        tables=["ads_city_day_metric"],
+        tables=["ads_order_day_metric"],
         evidence={
             "metric": [Evidence(message=0, quote="成交额")],
             "date": [Evidence(message=0, quote="8月")],

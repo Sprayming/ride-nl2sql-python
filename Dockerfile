@@ -29,8 +29,8 @@ RUN pip install --no-cache-dir -i "${PIP_INDEX_URL}" \
 # 复制应用代码
 COPY . .
 
-# 构建期生成示例数据，容器首次启动即可用，不必等 30 秒
-RUN python scripts/generate_data.py
+# 构建期生成电商售后演示数仓，容器首次启动即可用，不必等 30 秒
+RUN python scripts/seed_ecommerce_db.py
 
 # 创建数据与日志目录
 RUN mkdir -p /app/data /app/logs
@@ -43,4 +43,4 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=25s --retries=3 \
     CMD python -c "import os,urllib.request,sys; p=os.getenv('PORT','8001'); sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:'+p+'/health', timeout=3).status==200 else 1)"
 
 # 启动：数据缺失时兜底生成，再监听平台注入的端口
-CMD ["sh", "-c", "if [ ! -f data/ride_hailing.db ]; then python scripts/generate_data.py; fi; exec python -m uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8001}"]
+CMD ["sh", "-c", "if [ ! -f data/ecommerce_ops.db ]; then python scripts/seed_ecommerce_db.py; fi; exec python -m uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8001}"]

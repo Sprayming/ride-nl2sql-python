@@ -1,36 +1,36 @@
 {
   "name": "report_agent",
-  "version": "v1",
-  "description": "ReportAgent 固定输入下的报告重点、建议排序、摘要和置信度",
+  "version": "v2",
+  "description": "ReportAgent 固定输入下的报告重点、建议排序、摘要和置信度（电商售后口径）",
   "cases": [
     {
-      "case_id": "report_coupon",
+      "case_id": "report_after_sale",
       "category": "focus",
-      "question": "优惠券核销表现如何",
+      "question": "退款与售后表现如何",
       "input": {
-        "sql_result": {"row_count": 2, "data": [{"coupon": "新人券", "used": 20}]},
-        "analysis_result": {"insights": [{"type": "statistical", "content": "核销率为 20%", "importance": "high"}], "data_quality": {"score": 100}}
+        "sql_result": {"row_count": 2, "data": [{"after_sale_reason": "质量问题", "after_sale_orders": 20}]},
+        "analysis_result": {"insights": [{"type": "statistical", "content": "退款完成率为 20%", "importance": "high"}], "data_quality": {"score": 100}}
       },
       "expect_stage": "done",
       "expected_trace": ["ReportAgent"],
       "required_fields": ["summary", "recommendations", "formatted_output", "focus_areas", "confidence"],
       "non_empty_fields": ["summary", "formatted_output"],
-      "expected_focus_contains": "coupon_performance",
+      "expected_focus_contains": "after_sale_performance",
       "min_recommendations": 2,
       "priority_sorted": true
     },
     {
-      "case_id": "report_driver",
+      "case_id": "report_buyer",
       "category": "focus",
-      "question": "司机活跃度和运力情况",
+      "question": "买家活跃度和分层情况",
       "input": {
-        "sql_result": {"row_count": 3, "data": [{"driver_id": "d1"}]},
+        "sql_result": {"row_count": 3, "data": [{"buyer_id": "B0000001"}]},
         "analysis_result": {"insights": [], "data_quality": {"score": 80}}
       },
       "expect_stage": "done",
       "expected_trace": ["ReportAgent"],
       "required_fields": ["summary", "recommendations", "formatted_output", "focus_areas", "confidence"],
-      "expected_focus_contains": "driver_analysis",
+      "expected_focus_contains": "buyer_analysis",
       "min_recommendations": 2,
       "priority_sorted": true
     },
@@ -51,7 +51,7 @@
       "category": "recommendation_order",
       "question": "根据统计洞察生成运营建议",
       "input": {
-        "sql_result": {"row_count": 1, "data": [{"orders": 10}]},
+        "sql_result": {"row_count": 1, "data": [{"order_count": 10}]},
         "analysis_result": {
           "insights": [
             {"type": "statistical", "content": "中优先级统计", "importance": "medium"},

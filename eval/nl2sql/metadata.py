@@ -46,7 +46,7 @@ def _db_snapshot() -> dict:
         from app.db.connection import execute_warehouse_sql
 
         snapshot = {}
-        for table in ("ads_city_day_metric", "ads_coupon_day_metric", "ads_driver_day_metric"):
+        for table in ("ads_order_day_metric", "ads_after_sale_day_metric", "ads_buyer_day_metric"):
             rows, _ = execute_warehouse_sql(
                 f"SELECT MIN(dt), MAX(dt), COUNT(*) FROM {table}", (), max_rows=5
             )

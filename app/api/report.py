@@ -77,46 +77,46 @@ async def get_trend(days: int = Query(7, ge=1, le=30, description="趋势天数"
         raise HTTPException(status_code=500, detail="获取趋势失败")
 
 
-@router.get("/coupon-analysis")
-async def get_coupon_analysis():
-    """获取卡券分析"""
+@router.get("/after-sale-analysis")
+async def get_after_sale_analysis():
+    """获取售后原因分析"""
     try:
-        analysis = report_generator.get_coupon_analysis()
+        analysis = report_generator.get_after_sale_analysis()
         return {
             "analysis": analysis
         }
     except Exception as e:
-        logger.error("获取卡券分析失败: {}", e)
-        raise HTTPException(status_code=500, detail="获取卡券分析失败")
+        logger.error("获取售后原因分析失败: {}", e)
+        raise HTTPException(status_code=500, detail="获取售后原因分析失败")
 
 
-@router.get("/top-drivers")
-async def get_top_drivers(limit: int = Query(10, ge=1, le=50, description="返回数量")):
-    """获取TOP司机"""
+@router.get("/top-buyers")
+async def get_top_buyers(limit: int = Query(10, ge=1, le=50, description="返回数量")):
+    """获取TOP买家"""
     try:
-        from app.report.generator import get_top_drivers
-        drivers = get_top_drivers(limit)
+        from app.report.generator import get_top_buyers
+        buyers = get_top_buyers(limit)
         return {
             "limit": limit,
-            "drivers": drivers
+            "buyers": buyers
         }
     except Exception as e:
-        logger.error("获取TOP司机失败: {}", e)
-        raise HTTPException(status_code=500, detail="获取TOP司机失败")
+        logger.error("获取TOP买家失败: {}", e)
+        raise HTTPException(status_code=500, detail="获取TOP买家失败")
 
 
-@router.get("/hourly-distribution")
-async def get_hourly_distribution():
-    """获取时段分布"""
+@router.get("/channel-distribution")
+async def get_channel_distribution():
+    """获取渠道分布"""
     try:
-        from app.report.generator import get_hourly_distribution
-        distribution = get_hourly_distribution()
+        from app.report.generator import get_channel_distribution
+        distribution = get_channel_distribution()
         return {
             "distribution": distribution
         }
     except Exception as e:
-        logger.error("获取时段分布失败: {}", e)
-        raise HTTPException(status_code=500, detail="获取时段分布失败")
+        logger.error("获取渠道分布失败: {}", e)
+        raise HTTPException(status_code=500, detail="获取渠道分布失败")
 
 
 def _markdown_to_html(markdown: str) -> str:
