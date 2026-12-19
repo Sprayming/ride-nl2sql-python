@@ -229,7 +229,7 @@ def run_sql(sql: str) -> tuple[list[dict], list[str]]:
 
 ```python
 def execute_sql(sql: str) -> tuple[list[dict], list[str]]:
-    conn = get_connection()                          # sqlite3.connect(data/ride_hailing.db)
+    conn = get_connection()                          # sqlite3.connect(data/ecommerce_ops.db)
     try:
         cursor = conn.execute(sql)
         columns = [desc[0] for desc in cursor.description] if cursor.description else []
@@ -425,7 +425,7 @@ async def process(self, message: Message) -> Optional[Message]:
 
 **AnalysisAgent.process**：从 `shared_memory.get("sql_result")` 拿数据 → `_select_analysis_method`（按关键词选趋势/分布/异常/排名分析）→ `_perform_analysis`（基础统计 mean/min/max/count）→ `_generate_insights`（生成洞察）→ 写入 `shared_memory["analysis_result"]`。
 
-**ReportAgent.process**：读 `sql_result` + `analysis_result` → `_determine_focus`（按关键词定重点：优惠券/司机/订单）→ `_generate_recommendations` → `_prioritize_recommendations`（按 high/medium/low 排序）→ `_format_output`（Markdown 报告）→ 写入 `shared_memory["report_result"]`。
+**ReportAgent.process**：读 `sql_result` + `analysis_result` → `_determine_focus`（按关键词定重点：权益卡/买家/订单）→ `_generate_recommendations` → `_prioritize_recommendations`（按 high/medium/low 排序）→ `_format_output`（Markdown 报告）→ 写入 `shared_memory["report_result"]`。
 
 **一句话总结多 Agent**：Orchestrator 把问题拆成「写 SQL → 分析 → 报告」三步，三个 Agent 通过 `SharedMemory` 黑板接力，每步都「自主决策 + 写共享状态」。比单 Agent 多了**可观测轨迹**（`agent_trace`）和**职责分离**，但底层 NL2SQL/执行逻辑完全复用。
 
@@ -523,4 +523,4 @@ def verify_token(token: str) -> Optional[dict]:
 | 多 Agent | 无 | 有（SQL/Analysis/Report 三 Agent + 共享记忆） |
 | 安全重点 | 路径穿越防护（落盘） | SQL 注入防护（validate_sql + 中间件） |
 
-**一句话**：legal-doc-rag 是「把文档向量化后检索再生成」，ride-hailing 是「让 LLM 写 SQL 直接查业务库再生成洞察」。两者都把「用户问题」当入口，都把 LLM 当编排核心，但数据访问方式截然不同。
+**一句话**：legal-doc-rag 是「把文档向量化后检索再生成」，ecom-nl2sql（电商售后问数）是「让 LLM 写 SQL 直接查业务库再生成洞察」。两者都把「用户问题」当入口，都把 LLM 当编排核心，但数据访问方式截然不同。

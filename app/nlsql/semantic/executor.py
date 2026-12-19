@@ -4,7 +4,7 @@
 - 参数化执行，不接受拼接 SQL；
 - 超过 1000 行直接报错，让用户缩小范围，而不是悄悄截断。
 
-数仓方言由 DB_DRIVER 决定：mysql 时直连 ride_platform 的 ADS 宽表，
+数仓方言由 DB_DRIVER 决定：mysql 时直连数据中台 ecom_platform 库的 ADS 宽表，
 sqlite 时回退本地库（测试与无 MySQL 环境仍可跑）。
 """
 

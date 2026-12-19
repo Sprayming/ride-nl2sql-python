@@ -42,7 +42,7 @@
 <body>
 <div class="wrap">
 <h1>ecom-nl2sql-python · 架构速览（静态可读版）</h1>
-<p class="sub">本页不依赖任何 JavaScript，在预览面板或任何浏览器中打开即可直接滚动阅读。想要自动播放的"视频版"，请用本机浏览器打开 <code>file:///D:/video-explainers/ride-hailing/architecture-explainer.html</code>。</p>
+<p class="sub">本页不依赖任何 JavaScript，在预览面板或任何浏览器中打开即可直接滚动阅读。想要自动播放的"视频版"，请用本机浏览器打开 <code>file:///D:/video-explainers/ecom-nl2sql/architecture-explainer.html</code>。</p>
 
 <div class="legend">
   <span><i class="dotr" style="background:var(--red)"></i>红 = 安全/校验</span>
@@ -56,7 +56,7 @@
   <tr><td>View</td><td>JSON / HTML 报表</td><td>API 响应、Chart.js 图表</td></tr>
   <tr><td>Controller</td><td><code>app/api/*</code></td><td>收请求、鉴权、调服务</td></tr>
   <tr><td>Service</td><td><code>nlsql/ agent/ analysis/ security/</code></td><td>NL→SQL、Agent 编排、分析、安全</td></tr>
-  <tr><td>Model</td><td>SQLite / MySQL（连接池）</td><td>业务数据（订单、司机、区域…）</td></tr>
+  <tr><td>Model</td><td>SQLite / MySQL（连接池）</td><td>业务数据（订单、买家、城市…）</td></tr>
 </table>
 
 <h2>1 · 单 Agent 五段流水线（自然语言问数）</h2>
@@ -137,7 +137,7 @@ class Message:
 
 <h2>3 · 与 legal-doc-rag 的关键差异</h2>
 <table>
-  <tr><th>维度</th><th>legal-doc-rag</th><th>ride-hailing</th></tr>
+  <tr><th>维度</th><th>legal-doc-rag</th><th>ecom-nl2sql</th></tr>
   <tr><td>核心链路</td><td>检索增强生成（RAG）</td><td>自然语言转 SQL + 分析（NL2SQL）</td></tr>
   <tr><td>模型用法</td><td>Embedding + Reranker + LLM</td><td>LLM 生成 SQL + 解读</td></tr>
   <tr><td>隔离/安全</td><td>租户目录物理隔离</td><td>SQL 白名单 + 输入校验双防线</td></tr>

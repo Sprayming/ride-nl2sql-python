@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
 # 数据中台 MySQL 每日备份：单事务一致性导出 + 保留最近 N 天。
 # 用法：scripts/backup_mysql.sh
-# 定时：0 2 * * * /path/to/ecom-nl2sql-python/scripts/backup_mysql.sh >> /tmp/ride_backup.log 2>&1
+# 定时：0 2 * * * /path/to/ecom-nl2sql-python/scripts/backup_mysql.sh >> /tmp/ecom_backup.log 2>&1
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 OUT="${BACKUP_DIR:-$ROOT/backups}"
-DB="${MYSQL_DATABASE:-ride_platform}"
+# 数据中台 MySQL 库名：优先 MYSQL_DATABASE，其次 .env 里导出的 DB_NAME，默认 ecom_platform
+DB="${MYSQL_DATABASE:-${DB_NAME:-ecom_platform}}"
 KEEP_DAYS="${KEEP_DAYS:-7}"
 
 MYSQLDUMP="${MYSQLDUMP:-}"

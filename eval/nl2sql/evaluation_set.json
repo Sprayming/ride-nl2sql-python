@@ -251,7 +251,7 @@
     },
     {
       "case_id": "active_buyers_2026_09",
-      "category": "driver_metric",
+      "category": "buyer_metric",
       "question": "2026 年 9 月有多少下单买家",
       "gold_sql": "SELECT COUNT(DISTINCT buyer_id) FROM ads_buyer_day_metric WHERE dt >= '2026-09-01' AND dt < '2026-10-01'",
       "expected": 2880,
@@ -473,7 +473,7 @@
     },
     {
       "case_id": "active_buyers_by_level_2026_09",
-      "category": "driver_dimension",
+      "category": "buyer_dimension",
       "question": "2026 年 9 月各买家分层的下单买家数是多少",
       "gold_sql": "SELECT buyer_level AS dim1, COUNT(DISTINCT buyer_id) AS value FROM ads_buyer_day_metric WHERE dt >= '2026-09-01' AND dt < '2026-10-01' GROUP BY dim1 ORDER BY dim1",
       "expected_rows": 4,

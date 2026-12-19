@@ -1,8 +1,8 @@
 {
   "dashboard": {
     "id": null,
-    "title": "网约车数据分析系统监控",
-    "tags": ["analytics", "ride-hailing"],
+    "title": "电商售后数据分析系统监控",
+    "tags": ["analytics", "ecom-after-sales"],
     "timezone": "browser",
     "panels": [
       {

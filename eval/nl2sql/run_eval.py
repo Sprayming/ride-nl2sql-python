@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""网约车 NL2SQL 评测（MySQL 数仓版）。
+"""电商售后 NL2SQL 评测（MySQL 数仓版）。
 
 能力：
 - gold SQL 校验 + 固定结果 hash，检测数据漂移；
@@ -296,7 +296,7 @@ def _compare_baseline(metrics: dict, baseline: dict | None, with_llm: bool) -> d
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="网约车 NL2SQL 评测（MySQL 数仓）")
+    parser = argparse.ArgumentParser(description="电商售后 NL2SQL 评测（MySQL 数仓）")
     parser.add_argument("--eval-file", default=str(DATASET))
     parser.add_argument("--json-out", default=str(HERE / "reports" / "latest.json"))
     parser.add_argument("--html-out", default=str(HERE / "reports" / "latest.html"))

@@ -21,7 +21,7 @@ def create_plan(question: str, api_key: str, base_url: str) -> Plan:
     """用 LLM 将用户问题拆解为可执行的步骤"""
     import requests, json
 
-    prompt = f"""You are a data analysis planner for a ride-hailing platform.
+    prompt = f"""You are a data analysis planner for an e-commerce after-sales analytics platform.
 Decompose the user's question into executable steps.
 
 Available agent types:

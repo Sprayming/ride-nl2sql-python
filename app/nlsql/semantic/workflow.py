@@ -6,7 +6,7 @@
                                                                          ├─(approved)→ sql_execute → END
                                                                          └─(chosen)  → plan_validation
 
-和 ride 原来的单 Agent 链路最大的区别：图里没有「模型直接执行 SQL」这条边，
+和旧的单 Agent 链路最大的区别：图里没有「模型直接执行 SQL」这条边，
 执行节点只接受 approved 状态，且只执行编译器产出的参数化语句。
 """
 

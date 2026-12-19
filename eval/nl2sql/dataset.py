@@ -69,7 +69,7 @@ def load_dataset(path: Path) -> tuple[dict, dict[str, Any]]:
     data = json.loads(raw)
     validate_dataset(data)
     meta = {
-        "name": data.get("name", "ride_nl2sql"),
+        "name": data.get("name", "ecom_nl2sql"),
         "version": data.get("version", "unknown"),
         "schema_version": data.get("schema_version"),
         "sha256": dataset_sha256(raw),

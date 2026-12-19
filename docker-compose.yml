@@ -58,7 +58,7 @@ services:
   prometheus:
     profiles: ["monitoring"]
     image: prom/prometheus:latest
-    container_name: ride-hailing-prometheus
+    container_name: ecom-after-sales-prometheus
     ports:
       - "9090:9090"
     volumes:
@@ -75,7 +75,7 @@ services:
   grafana:
     profiles: ["monitoring"]
     image: grafana/grafana:latest
-    container_name: ride-hailing-grafana
+    container_name: ecom-after-sales-grafana
     ports:
       - "3000:3000"
     environment:

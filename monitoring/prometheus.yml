@@ -5,7 +5,7 @@ global:
 
 scrape_configs:
   # 应用监控
-  - job_name: 'ride-hailing-analytics'
+  - job_name: 'ecom-after-sales-analytics'
     static_configs:
       - targets: ['app:8001']
     metrics_path: '/api/monitoring/metrics'

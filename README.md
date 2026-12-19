@@ -503,6 +503,8 @@ services:
 > （其 `docker-compose.mysql.yml` 起 MySQL 8.4 并提供只读账号 `nl2sql_ro`），
 > 通过 `DB_DRIVER=mysql` + `DB_HOST/DB_NAME/DB_USER/DB_PASSWORD` 切换，代码无需改动。
 
+> **历史键名说明**：内部仍有少量 `ride` 前缀的自定义键——Redis 分布式锁 / LangGraph checkpoint 命名空间（`ride:nlsql:*`）、限流计数器 key（`ride:ratelimit:*`）、前端 `localStorage` 的 `ride_token` / `ride.session`。这些仅为兼容既有运行数据而保留，业务口径已是电商售后；如需重置，改前缀即可，不影响功能。MySQL 数仓库名由 `DB_NAME` 指定（本项目默认 `ecommerce_ops`，数据中台侧已统一为 `ecom_platform`）。
+
 ## 测试
 
 项目包含 **115 个测试用例**（44 原有 + 22 评测 + 23 查询安全护栏 + 26 语义层契约），覆盖核心模块：
@@ -660,18 +662,18 @@ v0.1.0 (原型) ──▶ v0.2.0 (准生产) ──▶ v0.3.0 (生产级) ──
 ### 文件
 
 - `eval/nl2sql/evaluation_set.json`：35 条电商售后运营问题 + gold SQL + 结果形态断言。
-  - 覆盖 single_metric / ratio_metric / coupon_metric / driver_metric / time_dimension / city_dimension / coupon_dimension / driver_dimension / cross_dimension / multi_city_filter / city_filter / negative_clarify / multi_turn / negative_reject / empty_result / boundary_date / city_alias / security。
+  - 覆盖 single_metric / ratio_metric / coupon_metric / buyer_metric / time_dimension / city_dimension / coupon_dimension / buyer_dimension / cross_dimension / multi_city_filter / city_filter / negative_clarify / multi_turn / negative_reject / empty_result / boundary_date / city_alias / security。
   - gold SQL 严格对齐演示数仓列名（`dt` / `gmv` / `order_count` / `after_sale_reason` / `buyer_level` 等），全部可直接在 `data/ecommerce_ops.db` 执行；每个正向用例还带 `expected_plan`，由 `compiler.compile_plan` 编译后必须与 gold 结果完全一致。
 - `tests/test_nl2sql_eval.py`：纳入 pytest，保证评测集 gold SQL 本身正确、语义层与 gold 口径一致。
 
 ### 用法
 
 ```bash
-# 校验评测集 gold SQL（无需 LLM key）
-python eval/nl2sql/run_eval.py --seed 42 --drivers 60 --orders 800 --coupons 400
+# 校验评测集 gold SQL（无需 LLM key；数据由 scripts/seed_ecommerce_db.py 确定性生成）
+python eval/nl2sql/run_eval.py
 
 # 跑真实 NL2SQL 准确率（需要在 .env 中配置 LLM_API_KEY）
-python eval/nl2sql/run_eval.py --with-llm --seed 42 --drivers 60 --orders 800 --coupons 400
+python eval/nl2sql/run_eval.py --with-llm
 
 # 纳入 pytest
 pytest tests/test_nl2sql_eval.py
@@ -718,8 +720,8 @@ pytest tests/test_nl2sql_eval.py
 用 `--with-llm` 真实调用 LLM（`.env` 配置的 `deepseek-v4-pro`）跑通 22 题执行准确率评测，gold SQL 校验 100% 通过。结果如下：
 
 - **核心指标：NL2SQL 执行准确率 15/22 = 68.2%**
-  - 评测方法：Execution Accuracy——生成 SQL 与 gold SQL 在**同一份可复现数据**（seed=42，60 司机 / 800 订单 / 400 卡券）上执行，比较结果集（忽略行顺序、忽略列名，比对数据值）。
-  - 复现命令：`python eval/nl2sql/run_eval.py --with-llm --seed 42 --drivers 60 --orders 800 --coupons 400`
+  - 评测方法：Execution Accuracy——生成 SQL 与 gold SQL 在**同一份可复现数据**（`scripts/seed_ecommerce_db.py` 确定性生成的 `data/ecommerce_ops.db`，覆盖买家 / 订单 / 权益卡三类主题）上执行，比较结果集（忽略行顺序、忽略列名，比对数据值）。
+  - 复现命令：`python eval/nl2sql/run_eval.py --with-llm`
 - **分维度命中率**：
 
   | 能力维度 | 命中 / 总数 | 命中率 |
@@ -742,10 +744,10 @@ pytest tests/test_nl2sql_eval.py
   | Q04 | 金额最高的那笔订单是多少 | 评测口径严 | 模型返回"整行订单"，gold 只取 MAX 标量；语义更完整，但结果集列数不同被判 MISS |
   | Q09 | 最近 7 天的订单总金额 | **真·模型缺陷** | 额外加 `AND status='completed'`，gold 统计全部订单 |
   | Q13 | 各卡券类型分别核销多少张 | 评测口径严 | 多 SELECT 了 `ct.id` 一列，核销计数正确 |
-  | Q14 | 金额最高前 5 名司机 | **真·模型缺陷** | 额外加 `WHERE status='completed'`，gold 统计全部订单 |
+  | Q14 | 金额最高前 5 名买家 | **真·模型缺陷** | 额外加 `WHERE status='completed'`，gold 统计全部订单 |
   | Q16 | 各卡券类型核销率 | 评测口径严 | 多 SELECT 了"发放数/核销数"列，核销率计算等价 |
   | Q19 | 核销率高于平均的类型 | 评测口径严 | 等价 CTE 改写，结果语义一致、形态不同被判 MISS |
-  | Q21 | 各司机等级平均订单金额 | **真·模型缺陷** | 额外加 `WHERE status='completed'`，gold 统计全部订单 |
+  | Q21 | 各买家等级平均订单金额 | **真·模型缺陷** | 额外加 `WHERE status='completed'`，gold 统计全部订单 |
 
   - 真·模型缺陷 3 题（Q09/Q14/Q21）：模型把"订单金额/排名/平均"默认当成"已完成订单金额"，对金额类聚合**过度加 `status='completed'` 过滤**。
   - 评测口径偏严 4 题（Q04/Q13/Q16/Q19）：生成的 SQL 语义正确，仅因结果集多了列 / 整行 vs 标量 / 等价 CTE 改写而被判不命中。若放宽比对口径，语义准确率约 **19/22 ≈ 86%**。
@@ -790,7 +792,7 @@ pytest tests/test_nl2sql_eval.py
     - 自主决定是否深入分析
     - 评估数据质量
   - **ReportAgent**：自主决策报告结构和重点
-    - 确定报告焦点（优惠券/司机/订单/洞察）
+    - 确定报告焦点（权益卡/买家/订单/洞察）
     - 生成运营建议
     - 建议优先级排序
     - 计算置信度
@@ -810,7 +812,7 @@ pytest tests/test_nl2sql_eval.py
 
 ### v0.4.0 (2026-08-05) — 业务功能增强
 
-基于网约车数据运营实际场景，新增数据模拟、运营报告、异常检测三大业务功能。
+基于电商售后数据运营实际场景，新增数据模拟、运营报告、异常检测三大业务功能。
 
 #### 📊 真实数据模拟
 - 新增 `scripts/generate_data.py` — 电商订单售后运营数据生成器：
@@ -1021,7 +1023,7 @@ pytest tests/test_nl2sql_eval.py
 
 - **现象**：仪表盘（原 `/` 首页）打开后所有图表区域空白；且即便图表库能加载，展示的也是写死的假数据（如"今日查询趋势" `[5,2,15...]`、"卡券面值分布" `[35,25,25,15]`），与数据库真实数据完全不符。
 - **根因**：① `index.html` 第 7 行用 `<script src="https://cdn.jsdelivr.net/npm/chart.js">` 加载 Chart.js；离线 / 沙箱 / 内网环境拉不到 CDN，图表库缺失 → 全部空白（与第 7 条 Swagger 同一类坑）。② 6 个图表的 `data` 数组都是前端写死的 mock 值，后端 `/api/dashboard/` 当时只返回卡片汇总，没给图表维度数据。
-- **修复**：① 删掉 chart.js CDN，在 `index.html` 内联一个轻量 `Chart` 类（原生 canvas 画 line/bar/doughnut/radar），现有 `new Chart(...)` 调用一行不用改；② 扩展后端 `/api/dashboard/`（`app/api/dashboard.py` + `models.py` 的 `DashboardResponse`）新增 6 个真实数据字段（`order_amount_distribution` / `coupon_value_distribution` / `redemption_status` / `order_trend_14d` / `redemption_trend_14d` / `driver_activity`，均带默认值保持兼容）；前端改为 `fetch` 真实数据渲染；③ 语义纠偏：把"今日查询趋势"改为"订单量趋势（近14天）"、"查询状态分布"改为"卡券核销状态"、"司机活跃度"雷达图改为更贴合真实订单数的柱状图。
+- **修复**：① 删掉 chart.js CDN，在 `index.html` 内联一个轻量 `Chart` 类（原生 canvas 画 line/bar/doughnut/radar），现有 `new Chart(...)` 调用一行不用改；② 扩展后端 `/api/dashboard/`（`app/api/dashboard.py` + `models.py` 的 `DashboardResponse`）新增 6 个真实数据字段（`order_amount_distribution` / `coupon_value_distribution` / `redemption_status` / `order_trend_14d` / `redemption_trend_14d` / `buyer_activity`，均带默认值保持兼容）；前端改为 `fetch` 真实数据渲染；③ 语义纠偏：把"今日查询趋势"改为"订单量趋势（近14天）"、"查询状态分布"改为"卡券核销状态"、"买家活跃度"雷达图改为更贴合真实订单数的柱状图。
 - **教训**：前端图表库别依赖公共 CDN（同第 7 条）；**更关键**——BI/Dashboard 图表的"数据来源"必须是后端接口而非前端写死，否则演示时数字对不上、换数据还要改代码。给前端加图表字段时用"新字段 + 默认值"，避免破坏旧调用方。
 
 ### 9. 关键词黑名单挡不住 ATTACH 和 load_extension
@@ -1031,7 +1033,7 @@ pytest tests/test_nl2sql_eval.py
   - `SELECT load_extension('/tmp/evil')` —— 能加载任意动态库
   - `SELECT * FROM users` —— 黑名单只关心动词，不关心你读哪张表
   - `SELECT * FROM orders` —— 没有 LIMIT，在客户的库上能把连接池拖死
-- **根因**：黑名单是「枚举坏东西」，漏一个就是一个洞；SQL 的语法空间远大于关键词列表。而且 `SELECT * FROM drivers; DROP TABLE drivers;` 这种拼接，只要前一条以 SELECT 开头就能过第一道判断。
+- **根因**：黑名单是「枚举坏东西」，漏一个就是一个洞；SQL 的语法空间远大于关键词列表。而且 `SELECT * FROM refund_applications; DROP TABLE refund_applications;` 这种拼接，只要前一条以 SELECT 开头就能过第一道判断。
 - **修复**（`app/nlsql/sql_guard.py`，三层）：
   1. **AST 白名单**：`sqlglot` 解析后判定——单语句、根节点必须是 SELECT（或 SELECT 组成的 UNION）、表名在库表白名单内、`load_extension` 等危险函数直接拒；无 LIMIT 自动补、超上限压到 200。
   2. **只读连接**：查询走 `file:...?mode=ro` + `PRAGMA query_only=ON`，即使闸门被绕过，数据库层面也写不进去。
